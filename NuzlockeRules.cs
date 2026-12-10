@@ -63,9 +63,8 @@ public static class NuzlockeRules
     public static bool HasNonEggPokemon(IReadOnlyList<(bool HasSpecies, bool IsEgg, int Hp)> party)
     {
         ArgumentNullException.ThrowIfNull(party);
-        for (int i = 0; i < party.Count; i++)
+        foreach (var mon in party)
         {
-            var mon = party[i];
             if (mon.HasSpecies && !mon.IsEgg)
             {
                 return true;
@@ -78,9 +77,8 @@ public static class NuzlockeRules
     public static bool IsWiped(IReadOnlyList<(bool HasSpecies, bool IsEgg, int Hp)> party)
     {
         ArgumentNullException.ThrowIfNull(party);
-        for (int i = 0; i < party.Count; i++)
+        foreach (var mon in party)
         {
-            var mon = party[i];
             if (mon.HasSpecies && !mon.IsEgg && mon.Hp > 0)
             {
                 return false;
