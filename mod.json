@@ -1,0 +1,133 @@
+{
+  "id": "nuzlocke",
+  "game_id": "emerald-expansion",
+  "display_name": "Nuzlocke Mode",
+  "version": "1.0.0",
+  "authors": [
+    "WeAreAllYokoi"
+  ],
+  "minimum_recomp_version": "0.1.0",
+  "short_description": "Adds the Nuzlocke challenge to new games.",
+  "description": "Asks new players in Professor Birch's intro if they want to take the Nuzlocke challenge. Fainted Pokémon are lost for good, each area allows only the first encounter, and a whiteout ends the run.",
+  "dependencies": [
+    "emerald-expansion-sdk:^0.2.7"
+  ],
+  "enabled_by_default": true,
+  "config_schema": {
+    "options": [
+      {
+        "id": "offer-nuzlocke-mode",
+        "name": "Offer Nuzlocke mode",
+        "type": "Enum",
+        "options": [
+          "Yes",
+          "No"
+        ],
+        "default": "Yes",
+        "description": "Whether Professor Birch asks new players to take the challenge."
+      },
+      {
+        "id": "rules-start",
+        "name": "Rules start",
+        "type": "Enum",
+        "options": [
+          "first Poké Balls",
+          "at once"
+        ],
+        "default": "first Poké Balls"
+      },
+      {
+        "id": "area",
+        "name": "Area",
+        "type": "Enum",
+        "options": [
+          "location name",
+          "each map"
+        ],
+        "default": "location name"
+      },
+      {
+        "id": "dupes-clause",
+        "name": "Dupes clause",
+        "type": "Enum",
+        "options": [
+          "evolution line",
+          "species",
+          "off"
+        ],
+        "default": "evolution line"
+      },
+      {
+        "id": "shiny-clause",
+        "name": "Shiny clause",
+        "type": "Enum",
+        "options": [
+          "yes",
+          "no"
+        ],
+        "default": "yes"
+      },
+      {
+        "id": "static-encounters",
+        "name": "Static encounters",
+        "type": "Enum",
+        "options": [
+          "use the area",
+          "free"
+        ],
+        "default": "use the area"
+      },
+      {
+        "id": "level-caps",
+        "name": "Level caps",
+        "type": "Enum",
+        "options": [
+          "off",
+          "15, 19, 24, 29, 31, 33, 42, 46, 58"
+        ],
+        "default": "off"
+      },
+      {
+        "id": "items-in-battle",
+        "name": "Items in battle",
+        "type": "Enum",
+        "options": [
+          "allowed",
+          "not in trainer battles",
+          "never"
+        ],
+        "default": "allowed"
+      },
+      {
+        "id": "battle-style-set",
+        "name": "Battle style SET",
+        "type": "Enum",
+        "options": [
+          "no",
+          "yes"
+        ],
+        "default": "no"
+      },
+      {
+        "id": "trades-before-becoming-champion",
+        "name": "Trades before becoming Champion",
+        "type": "Enum",
+        "options": [
+          "no",
+          "yes"
+        ],
+        "default": "no"
+      },
+      {
+        "id": "after-becoming-champion",
+        "name": "After becoming Champion",
+        "type": "Enum",
+        "options": [
+          "rules end",
+          "rules continue"
+        ],
+        "default": "rules end"
+      }
+    ]
+  }
+}

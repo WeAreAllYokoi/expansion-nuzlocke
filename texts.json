@@ -1,0 +1,39 @@
+{
+  "intro": {
+    "pagesBeforeTrades": [
+      "Some TRAINERS take on the\\nNUZLOCKE CHALLENGE.",
+      "A POKéMON that faints is gone\\nfor good.",
+      "In each area, you may catch only\\nthe first POKéMON you meet."
+    ],
+    "noTradesPage": "You can't trade with other TRAINERS\\nuntil you're the CHAMPION.",
+    "pagesAfterTrades": [
+      "If your whole party faints, your\\nadventure ends and is erased.",
+      "Become the CHAMPION, and you'll\\nearn the NUZLOCKE BADGE!"
+    ],
+    "extraLevelCaps": "POKéMON can't level up past the\\nnext GYM LEADER's strongest.",
+    "extraItemsNotInTrainerBattles": "You can't use items from the BAG\\nin battles with TRAINERS.",
+    "extraItemsNever": "You can't use items from the BAG\\nin battle.",
+    "extraBattleStyleSet": "The BATTLE STYLE is always SET.",
+    "question": "Will you take the NUZLOCKE\\nCHALLENGE?",
+    "confirmQuestion": "You can't change your mind later.\\nAre you sure?",
+    "yesReply": "Ha! That's the spirit!\\nI'll be cheering for you, {PLAYER}!"
+  },
+  "duringRun": {
+    "refuseCatch": "Cannot throw a ball!\\nYour chance in this area is gone!",
+    "goneForGood": "{STR_VAR_1} is gone for good.",
+    "itemToBag": "Received the {STR_VAR_2}\\nfrom {STR_VAR_1}.",
+    "itemToPc": "The BAG is full, so the {STR_VAR_2}\\nwent to the PC."
+  },
+  "gameOver": {
+    "pages": [
+      "{PLAYER}'s whole party has fainted…",
+      "{PLAYER}'s NUZLOCKE CHALLENGE is over,\\nand this adventure has been erased."
+    ],
+    "title": "GAME OVER"
+  },
+  "champion": {
+    "completed": "{PLAYER} completed the NUZLOCKE\\nCHALLENGE!",
+    "rulesEnded": "From now on, fainted POKéMON\\nare no longer lost.",
+    "tradesOpen": "You can now trade POKéMON with\\nother TRAINERS."
+  }
+}

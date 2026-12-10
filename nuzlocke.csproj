@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>nuzlocke</AssemblyName>
+    <RootNamespace>EmeraldExpansion.Mods.Nuzlocke</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="tests/**" />
+    <Using Include="ADMG101.ModApi" />
+    <Using Include="ADMG101.ModApi.Guest" />
+  </ItemGroup>
+  <!-- For compiling only: the game server provides these -->
+  <ItemGroup>
+    <PackageReference Include="EmeraldExpansion.Sdk" Version="0.2.7" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="ADMG101.ModApi" Version="0.1.9" PrivateAssets="all" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>
