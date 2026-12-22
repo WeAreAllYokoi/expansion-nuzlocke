@@ -165,22 +165,9 @@ public sealed partial class NuzlockeMod
             return;
         }
 
-        if (e.Id == loaded.ChampionFlag && state.Record.State == RunState.Active)
+        if (state.Record.State == RunState.Active && loaded.ChampionFlags.TryGetValue(e.Id, out string? region))
         {
-            state.Record.State = RunState.Won;
-            state.Record.WonRegions++;
-            state.Record.ChampionLinesPending = true;
-            SaveRecord(state);
-            loaded.Mod.Log.Info($"{PlayerName()} became Champion in the Nuzlocke challenge, with {state.Record.Dead.Count} Pokémon lost.");
-
-            _characters?.RefuseTrades(null);
-            if (state.Record.Rules.AfterChampion == AfterChampionRule.RulesEnd)
-            {
-                ResetRulesToNormal(e.Guest);
-            }
-
-            QueueChampionLines(state);
-            loaded.Game.Scripts.RunAtFieldBoundary("nuzlocke-champion");
+            WinRegion(e.Guest, state, region);
         }
     }
 

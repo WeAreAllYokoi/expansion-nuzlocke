@@ -2,7 +2,7 @@
   "id": "nuzlocke",
   "game_id": "emerald-expansion",
   "display_name": "Nuzlocke Mode",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "authors": [
     "WeAreAllYokoi"
   ],
@@ -10,7 +10,7 @@
   "short_description": "Adds the Nuzlocke challenge to new games.",
   "description": "Asks new players in Professor Birch's intro if they want to take the Nuzlocke challenge. Fainted Pokémon are lost for good, each area allows only the first encounter, and a whiteout ends the run.",
   "dependencies": [
-    "emerald-expansion-sdk:^0.2.7"
+    "emerald-expansion-sdk:^0.2.18"
   ],
   "enabled_by_default": true,
   "config_schema": {
@@ -127,6 +127,30 @@
           "rules continue"
         ],
         "default": "rules end"
+      },
+      {
+        "id": "animated-card-designs",
+        "name": "Animated card designs",
+        "type": "Enum",
+        "options": [
+          "after winning more than one region",
+          "after any win",
+          "never"
+        ],
+        "default": "after winning more than one region",
+        "description": "When a Nuzlocke Champion can choose an animation for their Trainer Card's look."
+      },
+      {
+        "id": "trainer-card-badges",
+        "name": "Trainer Card badges",
+        "type": "Enum",
+        "options": [
+          "Hoenn",
+          "Kanto",
+          "both"
+        ],
+        "default": "Hoenn",
+        "description": "Which regions' badges the front of the Trainer Card shows."
       }
     ]
   }

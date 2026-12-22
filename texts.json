@@ -33,7 +33,79 @@
   },
   "champion": {
     "completed": "{PLAYER} completed the NUZLOCKE\\nCHALLENGE!",
+    "badgeEarned": "{PLAYER} earned the\\nNUZLOCKE BADGE!",
+    "badgeName": "NUZLOCKE BADGE",
     "rulesEnded": "From now on, fainted POKéMON\\nare no longer lost.",
-    "tradesOpen": "You can now trade POKéMON with\\nother TRAINERS."
+    "tradesOpen": "You can now trade POKéMON with\\nother TRAINERS.",
+    "ballReceived": "{PLAYER} received the\\nCHAMPIONS BALL!"
+  },
+  "cardLook": {
+    "prompt": "Choose a look for your\\nTRAINER CARD!",
+    "confirm": "Is this look OK?",
+    "coloursHeader": "COLOURS",
+    "designsHeader": "DESIGNS",
+    "animationPrompt": "Choose an animation!",
+    "animationsHeader": "ANIMATION",
+    "colours": {
+      "red": "RED",
+      "orange": "ORANGE",
+      "gold": "GOLD",
+      "yellow": "YELLOW",
+      "lime": "LIME",
+      "green": "GREEN",
+      "teal": "TEAL",
+      "cyan": "CYAN",
+      "sky": "SKY",
+      "blue": "BLUE",
+      "indigo": "INDIGO",
+      "violet": "VIOLET",
+      "pink": "PINK",
+      "rose": "ROSE",
+      "platinum": "PLATINUM",
+      "midnight": "MIDNIGHT"
+    },
+    "designs": {
+      "rainbow-down": "RAINBOW DOWN",
+      "rainbow-across": "RAINBOW ACROSS",
+      "sunset": "SUNSET",
+      "ocean-deep": "OCEAN DEEP",
+      "aurora": "AURORA",
+      "two-tone": "TWO-TONE",
+      "checkerboard": "CHECKERBOARD",
+      "stripes": "STRIPES",
+      "normal": "NORMAL",
+      "fire": "FIRE",
+      "water": "WATER",
+      "electric": "ELECTRIC",
+      "grass": "GRASS",
+      "ice": "ICE",
+      "fighting": "FIGHTING",
+      "poison": "POISON",
+      "ground": "GROUND",
+      "flying": "FLYING",
+      "psychic": "PSYCHIC",
+      "bug": "BUG",
+      "rock": "ROCK",
+      "ghost": "GHOST",
+      "dragon": "DRAGON",
+      "dark": "DARK",
+      "steel": "STEEL",
+      "fairy": "FAIRY"
+    },
+    "regions": {
+      "hoenn": "HOENN",
+      "kanto": "KANTO"
+    },
+    "animations": {
+      "none": "NONE",
+      "shimmer": "SHIMMER",
+      "cycle": "CYCLE",
+      "wave": "WAVE",
+      "drift": "DRIFT"
+    }
+  },
+  "championsBall": {
+    "name": "CHAMPIONS BALL",
+    "description": "A Ball awarded to a\\nNUZLOCKE CHAMPION.\\nIt never misses."
   }
 }

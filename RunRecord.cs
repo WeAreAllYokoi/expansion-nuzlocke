@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using EmeraldExpansion.Sdk;
 
 namespace EmeraldExpansion.Mods.Nuzlocke;
 
@@ -63,6 +64,13 @@ public enum AfterChampionRule
     RulesContinue,
 }
 
+/// <summary>The regions a run can win, as the record and texts.json name them.</summary>
+public static class WonRegion
+{
+    public const string Hoenn = "hoenn";
+    public const string Kanto = "kanto";
+}
+
 public sealed record NuzlockeOptions
 {
     public RulesStartRule RulesStart { get; init; } = RulesStartRule.FirstPokeBalls;
@@ -91,8 +99,19 @@ public sealed class RunRecord
     public Dictionary<string, int> AreasUsed { get; set; } = new(StringComparer.Ordinal);
     public HashSet<int> CaughtLines { get; set; } = [];
     public List<DeadPokemon> Dead { get; set; } = [];
-    public int WonRegions { get; set; }
+
+    /// <summary>The regions won (<see cref="WonRegion"/>), in the order they were won.</summary>
+    public List<string> RegionsWon { get; set; } = [];
     public bool ChampionLinesPending { get; set; }
+
+    /// <summary>Whether the player still has to choose the Trainer Card's look for their latest win.</summary>
+    public bool LookPending { get; set; }
+
+    /// <summary>The ID of the chosen Trainer Card look, or null before the first choice.</summary>
+    public string? CardLook { get; set; }
+
+    [JsonConverter(typeof(JsonStringEnumConverter<TrainerCardAnimation>))]
+    public TrainerCardAnimation CardAnimation { get; set; } = TrainerCardAnimation.None;
 
     public bool IsDead(uint personality, uint originalTrainerId) =>
         Dead.Any(d => d.Personality == personality && d.OriginalTrainerId == originalTrainerId);

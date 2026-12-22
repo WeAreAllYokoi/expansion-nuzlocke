@@ -6,7 +6,9 @@ internal sealed record NuzlockeTexts(
     IntroTexts Intro,
     DuringRunTexts DuringRun,
     GameOverTexts GameOver,
-    ChampionTexts Champion)
+    ChampionTexts Champion,
+    CardLookTexts CardLook,
+    BallTexts ChampionsBall)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -42,5 +44,25 @@ internal sealed record GameOverTexts(
 
 internal sealed record ChampionTexts(
     string Completed,
+    string BadgeEarned,
+    string BadgeName,
     string RulesEnded,
-    string TradesOpen);
+    string TradesOpen,
+    string BallReceived);
+
+/// <summary>The look chooser's texts. The names are keyed by the look's ID, the region and the animation.</summary>
+internal sealed record CardLookTexts(
+    string Prompt,
+    string Confirm,
+    string ColoursHeader,
+    string DesignsHeader,
+    string AnimationPrompt,
+    string AnimationsHeader,
+    IReadOnlyDictionary<string, string> Colours,
+    IReadOnlyDictionary<string, string> Designs,
+    IReadOnlyDictionary<string, string> Regions,
+    IReadOnlyDictionary<string, string> Animations);
+
+internal sealed record BallTexts(
+    string Name,
+    string Description);

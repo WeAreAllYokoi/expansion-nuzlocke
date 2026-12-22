@@ -16,6 +16,14 @@ public enum AreaOutcome
     RefuseCatchKeepArea,
 }
 
+/// <summary>When a Champion can choose an animation for their Trainer Card's look.</summary>
+public enum AnimatedDesignsRule
+{
+    AfterSecondRegion,
+    AfterAnyWin,
+    Never,
+}
+
 public static class NuzlockeRules
 {
     public static readonly IReadOnlyList<int> DefaultLevelCaps = [15, 19, 24, 29, 31, 33, 42, 46, 58];
@@ -87,6 +95,13 @@ public static class NuzlockeRules
 
         return true;
     }
+
+    public static bool OffersAnimations(AnimatedDesignsRule rule, int regionsWon) => rule switch
+    {
+        AnimatedDesignsRule.AfterAnyWin => regionsWon > 0,
+        AnimatedDesignsRule.AfterSecondRegion => regionsWon > 1,
+        _ => false,
+    };
 
     public static int LevelCap(int badgeCount, IReadOnlyList<int> capList)
     {

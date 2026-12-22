@@ -99,50 +99,5 @@ public sealed partial class NuzlockeMod
             .Mark(s.Label("done"))
             .ReleaseAll()
             .End());
-
-        var nextChampion = game.Scripts.Native("nuzlocke-next-champion", call =>
-        {
-            var state = Current;
-            if (!state.PendingChampionLines.TryDequeue(out string? line))
-            {
-                if (state.Record.ChampionLinesPending)
-                {
-                    state.Record.ChampionLinesPending = false;
-                    SaveRecord(state);
-                }
-
-                call.SetVar(AnswerVar, 0u);
-                return;
-            }
-
-            call.Context.WriteBytes(loaded.StringVar1, game.Scripts.Encoding.EncodeText(line));
-            call.SetVar(AnswerVar, 1u);
-        });
-
-        game.Scripts.Define("nuzlocke-champion", s => s
-            .LockAll()
-            .Mark(s.Label("loop"))
-            .CallNative(nextChampion)
-            .GotoIf(AnswerVar, Comparison.Equal, 0, s.Label("done"))
-            .MsgBox("{STR_VAR_1}", MessageBox.Default)
-            .Goto(s.Label("loop"))
-            .Mark(s.Label("done"))
-            .ReleaseAll()
-            .End());
-    }
-
-    private void QueueChampionLines(GameState state)
-    {
-        var champion = Loaded.Texts.Champion;
-        state.PendingChampionLines.Enqueue(champion.Completed);
-        if (state.Record.Rules.AfterChampion == AfterChampionRule.RulesEnd)
-        {
-            state.PendingChampionLines.Enqueue(champion.RulesEnded);
-        }
-
-        if (!state.Record.Rules.TradesBeforeChampion)
-        {
-            state.PendingChampionLines.Enqueue(champion.TradesOpen);
-        }
     }
 }

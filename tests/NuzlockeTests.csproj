@@ -16,7 +16,13 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="EmeraldExpansion.Sdk" Version="0.2.18" />
+    <None Include="../texts.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="../RunRecord.cs" Link="RunRecord.cs" />
     <Compile Include="../NuzlockeRules.cs" Link="NuzlockeRules.cs" />
+    <Compile Include="../NuzlockeTexts.cs" Link="NuzlockeTexts.cs" />
+    <Compile Include="../CardLooks.cs" Link="CardLooks.cs" />
   </ItemGroup>
 </Project>

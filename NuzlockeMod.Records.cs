@@ -14,7 +14,9 @@ public sealed partial class NuzlockeMod
         state.PendingWildSpeciesOrLine = 0;
         state.PendingLostNotices.Clear();
         state.PostBattleScriptQueued = false;
-        state.PendingChampionLines.Clear();
+        state.ChampionScriptQueued = false;
+        state.PendingChampionSteps.Clear();
+        loaded.Game.SaveData.Remove(BallsGivenKey);
 
         if (state.PendingNewGameChoice)
         {
@@ -55,6 +57,7 @@ public sealed partial class NuzlockeMod
         var state = Current;
         state.PendingLostNotices.Clear();
         state.PostBattleScriptQueued = false;
+        state.ChampionScriptQueued = false;
         SyncLoadedSave(e.Guest);
     }
 
@@ -90,11 +93,10 @@ public sealed partial class NuzlockeMod
             return;
         }
 
-        if (state.Record.State == RunState.Won && state.Record.ChampionLinesPending)
+        if (state.Record.State == RunState.Won)
         {
-            state.PendingChampionLines.Clear();
-            QueueChampionLines(state);
-            loaded.Game.Scripts.RunAtFieldBoundary("nuzlocke-champion");
+            AwardBadge(state);
+            QueueChampionSteps(state);
         }
 
         if (!IsChallengeActive(state))

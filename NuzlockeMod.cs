@@ -7,9 +7,9 @@ namespace EmeraldExpansion.Mods.Nuzlocke;
 
 /// <summary>
 /// ADMG-101's Nuzlocke challenge mod: asks in Professor Birch's intro, tracks areas and deaths in the server's character
-/// record, enforces catching/death/revive/whiteout/level-cap/bag/SET/trade rules, and announces Champion completion.
+/// record, enforces catching/death/revive/whiteout/level-cap/bag/SET/trade rules, and gives a Champion their rewards.
 /// </summary>
-public sealed partial class NuzlockeMod : IMod, IServerCharactersUser
+public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAchievementsUser
 {
     private const string ModId = "nuzlocke";
     private const string RunKey = "run";
@@ -55,6 +55,7 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser
     private readonly ConditionalWeakTable<object, GameState> _states = [];
     private LoadedState? _loaded;
     private IServerCharacters? _characters;
+    private IServerAchievements? _achievements;
     private bool _loggedMissingCharacters;
 
     private LoadedState Loaded =>
@@ -65,11 +66,12 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser
         ExpansionGame game,
         NuzlockeTexts texts,
         bool offerNuzlockeMode,
+        AnimatedDesignsRule animatedDesigns,
         NuzlockeOptions defaultOptions,
         ushort levelCapVar,
         ushort noBagVar,
         uint adventureStartedFlag,
-        uint championFlag,
+        IReadOnlyDictionary<uint, string> championFlags,
         uint[] badgeFlagIds,
         uint uncoveredBattleMask,
         uint maxLevel,
@@ -88,11 +90,14 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser
         public ExpansionGame Game { get; } = game;
         public NuzlockeTexts Texts { get; } = texts;
         public bool OfferNuzlockeMode { get; } = offerNuzlockeMode;
+        public AnimatedDesignsRule AnimatedDesigns { get; } = animatedDesigns;
         public NuzlockeOptions DefaultOptions { get; } = defaultOptions;
         public ushort LevelCapVar { get; } = levelCapVar;
         public ushort NoBagVar { get; } = noBagVar;
         public uint AdventureStartedFlag { get; } = adventureStartedFlag;
-        public uint ChampionFlag { get; } = championFlag;
+
+        /// <summary>The region each Champion flag is for.</summary>
+        public IReadOnlyDictionary<uint, string> ChampionFlags { get; } = championFlags;
         public uint[] BadgeFlagIds { get; } = badgeFlagIds;
         public uint UncoveredBattleMask { get; } = uncoveredBattleMask;
         public uint MaxLevel { get; } = maxLevel;
@@ -119,7 +124,8 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser
         public int PendingWildSpeciesOrLine;
         public readonly Queue<LostMonNotice> PendingLostNotices = new();
         public bool PostBattleScriptQueued;
-        public readonly Queue<string> PendingChampionLines = new();
+        public bool ChampionScriptQueued;
+        public readonly Queue<ChampionStepText> PendingChampionSteps = new();
     }
 
     private sealed record LostMonNotice(string Nickname, int HeldItem, bool WentToPc);
@@ -143,9 +149,13 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser
     public void Attach(IServerCharacters characters) => _characters = characters;
 
     /// <inheritdoc/>
+    public void Attach(IServerAchievements achievements) => _achievements = achievements;
+
+    /// <inheritdoc/>
     public void Load(Mod mod)
     {
         mod.Provide<IServerCharactersUser>(this);
+        mod.Provide<IServerAchievementsUser>(this);
         var texts = NuzlockeTexts.Load(mod.ReadFile("texts.json"));
         bool offerNuzlockeMode = mod.Settings.GetEnum("offer-nuzlocke-mode") == 0;
         var defaultOptions = ReadOptions(mod.Settings);
@@ -160,6 +170,7 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser
             game,
             texts,
             offerNuzlockeMode,
+            ReadAnimatedDesigns(mod.Settings),
             defaultOptions,
             levelCapVar,
             noBagVar);
@@ -170,6 +181,8 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser
             RegisterIntroQuestion(game);
         }
         DefineScripts(game);
+        SetUpTrainerCard(game, ReadCardBadges(mod.Settings));
+        DefineChampionScript(game, AddChampionsBall(mod, game, texts.ChampionsBall));
 
         game.Functions.Wrap("CannotUseItemsInBattle", OnCannotUseItemsInBattle);
         game.Events.NewGame += OnNewGame;
@@ -196,12 +209,22 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser
         ExpansionGame game,
         NuzlockeTexts texts,
         bool offerNuzlockeMode,
+        AnimatedDesignsRule animatedDesigns,
         NuzlockeOptions defaultOptions,
         ushort levelCapVar,
         ushort noBagVar)
     {
         uint adventureStartedFlag = (uint)game.Ids.Flags["FLAG_ADVENTURE_STARTED"];
-        uint championFlag = (uint)game.Ids.Flags["FLAG_IS_CHAMPION"];
+        var championFlags = new Dictionary<uint, string>
+        {
+            [(uint)game.Ids.Flags["FLAG_IS_CHAMPION"]] = WonRegion.Hoenn,
+        };
+        // Kanto's own FLAG_IS_CHAMPION says its Network Machine is linked, so its win is the game-clear flag
+        if (game.Layout.Descriptor.TryGetNamedValue("ADMG_KANTO_FLAG_SYS_GAME_CLEAR", out long kantoClear))
+        {
+            championFlags[(uint)kantoClear] = WonRegion.Kanto;
+        }
+
         uint[] badgeFlagIds = [.. BadgeFlags.Select(name => (uint)game.Ids.Flags[name])];
 
         uint frontierMask = game.Layout.Descriptor.TryGetNamedValue("BATTLE_TYPE_FRONTIER", out long frontier)
@@ -245,11 +268,12 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser
             game,
             texts,
             offerNuzlockeMode,
+            animatedDesigns,
             defaultOptions,
             levelCapVar,
             noBagVar,
             adventureStartedFlag,
-            championFlag,
+            championFlags,
             badgeFlagIds,
             uncoveredBattleMask,
             maxLevel,
@@ -267,6 +291,20 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser
 
     private static uint ConstantOr(ExpansionGame game, string name, uint fallback) =>
         game.Layout.Descriptor.TryGetNamedValue(name, out long value) ? (uint)value : fallback;
+
+    private static AnimatedDesignsRule ReadAnimatedDesigns(IModSettings settings) => settings.GetEnum("animated-card-designs") switch
+    {
+        1 => AnimatedDesignsRule.AfterAnyWin,
+        2 => AnimatedDesignsRule.Never,
+        _ => AnimatedDesignsRule.AfterSecondRegion,
+    };
+
+    private static TrainerCardBadges ReadCardBadges(IModSettings settings) => settings.GetEnum("trainer-card-badges") switch
+    {
+        1 => TrainerCardBadges.Kanto,
+        2 => TrainerCardBadges.Both,
+        _ => TrainerCardBadges.Hoenn,
+    };
 
     private static NuzlockeOptions ReadOptions(IModSettings settings) => new()
     {
