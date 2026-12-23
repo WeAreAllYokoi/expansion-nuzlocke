@@ -9,9 +9,11 @@ public sealed class NuzlockeTests
     [Fact]
     public void RunRecordRoundTripsThroughJson()
     {
-        var record = new RunRecord
+        var run = new RegionRun
         {
             State = RunState.Active,
+            Number = 3,
+            KeptBelongings = true,
             Rules = new NuzlockeOptions
             {
                 LevelCaps = LevelCapRule.ByBadges,
@@ -21,6 +23,11 @@ public sealed class NuzlockeTests
             AreasUsed = new(StringComparer.Ordinal) { ["sec:16"] = 25 },
             CaughtLines = [10, 25],
             Dead = [new DeadPokemon(0x12345678u, 0xABCDEF01u, 25, "SPARKY", "ROUTE 110")],
+        };
+        var record = new RunRecord
+        {
+            FirstRegion = WonRegion.Hoenn,
+            Runs = new(StringComparer.Ordinal) { [WonRegion.Hoenn] = new RegionRun { State = RunState.Won }, [WonRegion.Kanto] = run },
             RegionsWon = [WonRegion.Kanto, WonRegion.Hoenn],
             ChampionLinesPending = true,
             LookPending = true,
@@ -30,11 +37,17 @@ public sealed class NuzlockeTests
 
         var roundTripped = RunRecord.FromJson(record.ToJson());
 
-        Assert.Equal(RunState.Active, roundTripped.State);
-        Assert.Equal(record.Rules, roundTripped.Rules);
-        Assert.Equal(25, roundTripped.AreasUsed["sec:16"]);
-        Assert.Equal([10, 25], roundTripped.CaughtLines.Order().ToArray());
-        var dead = Assert.Single(roundTripped.Dead);
+        Assert.True(roundTripped.IsNuzlocke);
+        Assert.Equal(WonRegion.Hoenn, roundTripped.FirstRegion);
+        Assert.Equal(RunState.Won, roundTripped.RunIn(WonRegion.Hoenn)!.State);
+        var kanto = roundTripped.RunIn(WonRegion.Kanto)!;
+        Assert.Equal(RunState.Active, kanto.State);
+        Assert.Equal(3, kanto.Number);
+        Assert.True(kanto.KeptBelongings);
+        Assert.Equal(run.Rules, kanto.Rules);
+        Assert.Equal(25, kanto.AreasUsed["sec:16"]);
+        Assert.Equal([10, 25], kanto.CaughtLines.Order().ToArray());
+        var dead = Assert.Single(kanto.Dead);
         Assert.Equal(0x12345678u, dead.Personality);
         Assert.Equal(0xABCDEF01u, dead.OriginalTrainerId);
         Assert.Equal("SPARKY", dead.Nickname);
@@ -49,11 +62,137 @@ public sealed class NuzlockeTests
     }
 
     [Fact]
-    public void EmptyOrNullJsonReturnsNoneRecord()
+    public void EmptyOrNullJsonIsACharacterWithoutARun()
     {
-        Assert.Equal(RunState.None, RunRecord.FromJson(null).State);
-        Assert.Equal(RunState.None, RunRecord.FromJson([]).State);
+        Assert.False(RunRecord.FromJson(null).IsNuzlocke);
+        Assert.False(RunRecord.FromJson([]).IsNuzlocke);
     }
+
+    [Fact]
+    public void OnlyTheFirstRunClosesTheCharacterAndOnlyBeforeAWin()
+    {
+        var record = RunRecord.Start(WonRegion.Hoenn, new NuzlockeOptions());
+        Assert.False(record.IsLaterRun(WonRegion.Hoenn));
+        Assert.True(record.IsLaterRun(WonRegion.Kanto));
+
+        record.RegionsWon.Add(WonRegion.Kanto);
+        Assert.True(record.IsLaterRun(WonRegion.Hoenn));
+    }
+
+    [Fact]
+    public void ANewRunCountsUpAndForgetsTheLastOneUnlessThePlayerKeptEverything()
+    {
+        var record = RunRecord.Start(WonRegion.Hoenn, new NuzlockeOptions());
+        var first = record.StartRun(WonRegion.Kanto, new NuzlockeOptions(), keptBelongings: false);
+        first.State = RunState.Lost;
+        first.AreasUsed["sec:1"] = 10;
+        first.Dead.Add(new DeadPokemon(1u, 2u, 25, "SPARKY", "ROUTE 1"));
+
+        var kept = record.StartRun(WonRegion.Kanto, new NuzlockeOptions(), keptBelongings: true);
+        Assert.Equal(2, kept.Number);
+        Assert.Equal(RunState.Active, kept.State);
+        Assert.Empty(kept.AreasUsed);
+        Assert.True(record.IsDead(1u, 2u));
+
+        var fresh = record.StartRun(WonRegion.Kanto, new NuzlockeOptions(), keptBelongings: false);
+        Assert.Equal(3, fresh.Number);
+        Assert.False(record.IsDead(1u, 2u));
+        Assert.Equal(1, record.RunIn(WonRegion.Hoenn)!.Number);
+    }
+
+    [Fact]
+    public void AFirstArrivalStartsFreshWhereTheServerSaysSo()
+    {
+        var record = RunRecord.Start(WonRegion.Hoenn, new NuzlockeOptions());
+        Assert.Equal(CrossingOutcome.StartFresh, ToKanto(record));
+        Assert.Equal(CrossingOutcome.KeepEverything, ToKanto(record, startsFresh: false));
+    }
+
+    [Fact]
+    public void AnArrivalTakesBackWhatWasSetAsideThereEvenIfFreshStartsAreOff()
+    {
+        var record = RunRecord.Start(WonRegion.Hoenn, new NuzlockeOptions());
+        record.StartRun(WonRegion.Kanto, new NuzlockeOptions(), keptBelongings: false);
+        Assert.Equal(CrossingOutcome.TakeBack, ToKanto(record, hasSet: true, numberInSave: 1));
+        Assert.Equal(CrossingOutcome.TakeBack, ToKanto(record, hasSet: true, numberInSave: 1, startsFresh: false));
+    }
+
+    [Fact]
+    public void ALostRunOrOneThisSaveNeverHadStartsFresh()
+    {
+        var record = RunRecord.Start(WonRegion.Hoenn, new NuzlockeOptions());
+        var run = record.StartRun(WonRegion.Kanto, new NuzlockeOptions(), keptBelongings: false);
+
+        // The server kept the record of an arrival the game never saved
+        Assert.Equal(CrossingOutcome.StartFresh, ToKanto(record, numberInSave: 0));
+
+        run.State = RunState.Lost;
+        Assert.Equal(CrossingOutcome.StartFresh, ToKanto(record, numberInSave: 1));
+    }
+
+    [Fact]
+    public void ALostRunKeepsEverythingWhereTheRegionCantStartOver()
+    {
+        var record = RunRecord.Start(WonRegion.Hoenn, new NuzlockeOptions());
+        record.StartRun(WonRegion.Kanto, new NuzlockeOptions(), keptBelongings: false).State = RunState.Lost;
+        Assert.Equal(CrossingOutcome.KeepEverything, ToKanto(record, numberInSave: 1, startsFresh: false));
+    }
+
+    [Fact]
+    public void ASaveFromBeforeARunStartedOverHoldsTheLostTeam()
+    {
+        var record = RunRecord.Start(WonRegion.Hoenn, new NuzlockeOptions());
+        record.StartRun(WonRegion.Kanto, new NuzlockeOptions(), keptBelongings: false).State = RunState.Lost;
+        var second = record.StartRun(WonRegion.Kanto, new NuzlockeOptions(), keptBelongings: false);
+
+        // What was set aside there comes back, and the older number then says it's the lost team
+        Assert.Equal(CrossingOutcome.TakeBack, ToKanto(record, hasSet: true, numberInSave: 1));
+        Assert.True(NuzlockeRules.IsFromAnEarlierRun(second, numberInSave: 1));
+        Assert.False(NuzlockeRules.IsFromAnEarlierRun(second, numberInSave: 2));
+        Assert.False(NuzlockeRules.IsFromAnEarlierRun(second, numberInSave: 0));
+    }
+
+    [Theory]
+    [InlineData(LaterLossRule.Ask, true, true, LaterLossWays.StartOver | LaterLossWays.FlyBack)]
+    [InlineData(LaterLossRule.Ask, false, true, LaterLossWays.FlyBack)]
+    [InlineData(LaterLossRule.AlwaysStartOver, true, true, LaterLossWays.StartOver)]
+    [InlineData(LaterLossRule.AlwaysStartOver, false, true, LaterLossWays.FlyBack)]
+    [InlineData(LaterLossRule.AlwaysFlyBack, true, true, LaterLossWays.FlyBack)]
+    [InlineData(LaterLossRule.AlwaysFlyBack, true, false, LaterLossWays.StartOver)]
+    [InlineData(LaterLossRule.Ask, false, false, LaterLossWays.None)]
+    public void ALaterLossLeavesTheServersChoiceOrWhateverIsOpen(LaterLossRule rule, bool canStartOver, bool canGoHome, LaterLossWays expected) =>
+        Assert.Equal(expected, NuzlockeRules.WaysOn(rule, canStartOver, canGoHome));
+
+    [Fact]
+    public void ARunBroughtAlongGoesOnWithEverything()
+    {
+        var record = RunRecord.Start(WonRegion.Hoenn, new NuzlockeOptions());
+        record.StartRun(WonRegion.Kanto, new NuzlockeOptions(), keptBelongings: true);
+        Assert.Equal(CrossingOutcome.KeepEverything, ToKanto(record, numberInSave: 1));
+    }
+
+    [Fact]
+    public void WithBothRegionsWonNothingIsSwapped()
+    {
+        var record = RunRecord.Start(WonRegion.Hoenn, new NuzlockeOptions());
+        record.RegionsWon.AddRange([WonRegion.Hoenn, WonRegion.Kanto]);
+        Assert.Equal(CrossingOutcome.KeepEverything, ToKanto(record, hasSet: true));
+    }
+
+    private static CrossingOutcome ToKanto(RunRecord record, bool hasSet = false, int numberInSave = 0, bool startsFresh = true) =>
+        NuzlockeRules.Crossing(record, WonRegion.Hoenn, WonRegion.Kanto, hasSet, numberInSave, startsFresh);
+
+    [Theory]
+    [InlineData("balloon, walking, Fly", FreshStartWays.Balloon | FreshStartWays.Walking | FreshStartWays.Fly)]
+    [InlineData("BALLOON", FreshStartWays.Balloon)]
+    [InlineData(" fly ,walking", FreshStartWays.Fly | FreshStartWays.Walking)]
+    [InlineData("none", FreshStartWays.None)]
+    [InlineData("", FreshStartWays.None)]
+    public void FreshStartWaysAreRead(string text, FreshStartWays ways) => Assert.Equal(ways, NuzlockeRules.ReadFreshStartWays(text));
+
+    [Fact]
+    public void AnUnknownWayIsRefusedByName() =>
+        Assert.Contains("ferry", Assert.Throws<FormatException>(() => NuzlockeRules.ReadFreshStartWays("balloon, ferry")).Message, StringComparison.Ordinal);
 
     [Fact]
     public void IsCoveredAllowsWildAndTrainerWithoutUncoveredBits()
@@ -70,9 +209,8 @@ public sealed class NuzlockeTests
     [Fact]
     public void AreaDecisionRespectsClausesAndUsedAreas()
     {
-        var record = new RunRecord
+        var run = new RegionRun
         {
-            State = RunState.Active,
             Rules = new NuzlockeOptions
             {
                 DupesClause = DupesRule.EvolutionLine,
@@ -85,20 +223,20 @@ public sealed class NuzlockeTests
         int[] partyLines = [252];
 
         // Used area refuses normal catch and dupes, but shiny clause frees it
-        Assert.Equal(AreaOutcome.RefuseCatch, NuzlockeRules.AreaDecision(record, "sec:1", 20, isShiny: false, isScripted: false, partyLines));
-        Assert.Equal(AreaOutcome.RefuseCatch, NuzlockeRules.AreaDecision(record, "sec:1", 10, isShiny: false, isScripted: false, partyLines));
-        Assert.Equal(AreaOutcome.Free, NuzlockeRules.AreaDecision(record, "sec:1", 20, isShiny: true, isScripted: false, partyLines));
+        Assert.Equal(AreaOutcome.RefuseCatch, NuzlockeRules.AreaDecision(run, "sec:1", 20, isShiny: false, isScripted: false, partyLines));
+        Assert.Equal(AreaOutcome.RefuseCatch, NuzlockeRules.AreaDecision(run, "sec:1", 10, isShiny: false, isScripted: false, partyLines));
+        Assert.Equal(AreaOutcome.Free, NuzlockeRules.AreaDecision(run, "sec:1", 20, isShiny: true, isScripted: false, partyLines));
 
         // Unused area: met-but-uncaught line (10) is not a dupe; caught line (16) and party line (252) refuse without using area unless shiny
-        Assert.Equal(AreaOutcome.UsesArea, NuzlockeRules.AreaDecision(record, "sec:2", 10, isShiny: false, isScripted: false, partyLines));
-        Assert.Equal(AreaOutcome.RefuseCatchKeepArea, NuzlockeRules.AreaDecision(record, "sec:2", 16, isShiny: false, isScripted: false, partyLines));
-        Assert.Equal(AreaOutcome.RefuseCatchKeepArea, NuzlockeRules.AreaDecision(record, "sec:2", 252, isShiny: false, isScripted: false, partyLines));
-        Assert.Equal(AreaOutcome.Free, NuzlockeRules.AreaDecision(record, "sec:2", 16, isShiny: true, isScripted: false, partyLines));
-        Assert.Equal(AreaOutcome.UsesArea, NuzlockeRules.AreaDecision(record, "sec:2", 20, isShiny: false, isScripted: false, partyLines));
+        Assert.Equal(AreaOutcome.UsesArea, NuzlockeRules.AreaDecision(run, "sec:2", 10, isShiny: false, isScripted: false, partyLines));
+        Assert.Equal(AreaOutcome.RefuseCatchKeepArea, NuzlockeRules.AreaDecision(run, "sec:2", 16, isShiny: false, isScripted: false, partyLines));
+        Assert.Equal(AreaOutcome.RefuseCatchKeepArea, NuzlockeRules.AreaDecision(run, "sec:2", 252, isShiny: false, isScripted: false, partyLines));
+        Assert.Equal(AreaOutcome.Free, NuzlockeRules.AreaDecision(run, "sec:2", 16, isShiny: true, isScripted: false, partyLines));
+        Assert.Equal(AreaOutcome.UsesArea, NuzlockeRules.AreaDecision(run, "sec:2", 20, isShiny: false, isScripted: false, partyLines));
 
         // Scripted encounter with StaticEncounters = Free is always free
-        record.Rules = record.Rules with { StaticEncounters = StaticEncounterRule.Free };
-        Assert.Equal(AreaOutcome.Free, NuzlockeRules.AreaDecision(record, "sec:1", 20, isShiny: false, isScripted: true, partyLines));
+        run.Rules = run.Rules with { StaticEncounters = StaticEncounterRule.Free };
+        Assert.Equal(AreaOutcome.Free, NuzlockeRules.AreaDecision(run, "sec:1", 20, isShiny: false, isScripted: true, partyLines));
     }
 
     [Fact]
@@ -158,10 +296,12 @@ public sealed class NuzlockeTests
     [Fact]
     public void LevelCapClampsBadgeCount()
     {
-        Assert.Equal(15, NuzlockeRules.LevelCap(-1, NuzlockeRules.DefaultLevelCaps));
-        Assert.Equal(15, NuzlockeRules.LevelCap(0, NuzlockeRules.DefaultLevelCaps));
-        Assert.Equal(31, NuzlockeRules.LevelCap(4, NuzlockeRules.DefaultLevelCaps));
-        Assert.Equal(58, NuzlockeRules.LevelCap(8, NuzlockeRules.DefaultLevelCaps));
-        Assert.Equal(58, NuzlockeRules.LevelCap(12, NuzlockeRules.DefaultLevelCaps));
+        Assert.Equal(43, NuzlockeRules.LevelCap(4, NuzlockeRules.KantoLevelCaps));
+        Assert.Equal(63, NuzlockeRules.LevelCap(8, NuzlockeRules.KantoLevelCaps));
+        Assert.Equal(15, NuzlockeRules.LevelCap(-1, NuzlockeRules.HoennLevelCaps));
+        Assert.Equal(15, NuzlockeRules.LevelCap(0, NuzlockeRules.HoennLevelCaps));
+        Assert.Equal(31, NuzlockeRules.LevelCap(4, NuzlockeRules.HoennLevelCaps));
+        Assert.Equal(58, NuzlockeRules.LevelCap(8, NuzlockeRules.HoennLevelCaps));
+        Assert.Equal(58, NuzlockeRules.LevelCap(12, NuzlockeRules.HoennLevelCaps));
     }
 }

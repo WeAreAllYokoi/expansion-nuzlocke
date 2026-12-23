@@ -16,6 +16,14 @@ public enum AreaOutcome
     RefuseCatchKeepArea,
 }
 
+/// <summary>What <see cref="NuzlockeRules.Crossing"/> decides.</summary>
+public enum CrossingOutcome
+{
+    KeepEverything,
+    TakeBack,
+    StartFresh,
+}
+
 /// <summary>When a Champion can choose an animation for their Trainer Card's look.</summary>
 public enum AnimatedDesignsRule
 {
@@ -26,41 +34,42 @@ public enum AnimatedDesignsRule
 
 public static class NuzlockeRules
 {
-    public static readonly IReadOnlyList<int> DefaultLevelCaps = [15, 19, 24, 29, 31, 33, 42, 46, 58];
+    public static readonly IReadOnlyList<int> HoennLevelCaps = [15, 19, 24, 29, 31, 33, 42, 46, 58];
+    public static readonly IReadOnlyList<int> KantoLevelCaps = [14, 21, 24, 29, 43, 43, 47, 50, 63];
 
     public static bool IsCovered(uint typeFlags, NuzlockeBattleKind kind, uint uncoveredFlagsMask) =>
         kind is NuzlockeBattleKind.Wild or NuzlockeBattleKind.Trainer
         && (typeFlags & uncoveredFlagsMask) == 0;
 
     public static AreaOutcome AreaDecision(
-        RunRecord record,
+        RegionRun run,
         string areaKey,
         int speciesOrLine,
         bool isShiny,
         bool isScripted,
         IReadOnlyCollection<int> partyLines)
     {
-        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(run);
         ArgumentException.ThrowIfNullOrEmpty(areaKey);
         ArgumentNullException.ThrowIfNull(partyLines);
 
-        if (isScripted && record.Rules.StaticEncounters == StaticEncounterRule.Free)
+        if (isScripted && run.Rules.StaticEncounters == StaticEncounterRule.Free)
         {
             return AreaOutcome.Free;
         }
 
-        if (record.AreasUsed.ContainsKey(areaKey))
+        if (run.AreasUsed.ContainsKey(areaKey))
         {
-            return isShiny && record.Rules.ShinyClause ? AreaOutcome.Free : AreaOutcome.RefuseCatch;
+            return isShiny && run.Rules.ShinyClause ? AreaOutcome.Free : AreaOutcome.RefuseCatch;
         }
 
-        if (isShiny && record.Rules.ShinyClause)
+        if (isShiny && run.Rules.ShinyClause)
         {
             return AreaOutcome.Free;
         }
 
-        if (record.Rules.DupesClause != DupesRule.Off
-            && (record.CaughtLines.Contains(speciesOrLine) || partyLines.Contains(speciesOrLine)))
+        if (run.Rules.DupesClause != DupesRule.Off
+            && (run.CaughtLines.Contains(speciesOrLine) || partyLines.Contains(speciesOrLine)))
         {
             return AreaOutcome.RefuseCatchKeepArea;
         }
@@ -102,6 +111,72 @@ public static class NuzlockeRules
         AnimatedDesignsRule.AfterSecondRegion => regionsWon > 1,
         _ => false,
     };
+
+    /// <summary>
+    /// What happens to what the player has when they reach a region from another. A region they set things aside in gives them
+    /// back, until both regions are won.
+    /// </summary>
+    public static CrossingOutcome Crossing(RunRecord record, string from, string to, bool hasSetThere, int numberInSave, bool startsFresh)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (record.HasWon(from) && record.HasWon(to))
+        {
+            return CrossingOutcome.KeepEverything;
+        }
+
+        if (hasSetThere)
+        {
+            return CrossingOutcome.TakeBack;
+        }
+
+        // A run that is under way in this save goes on, with what the player brought there
+        bool underWay = record.RunIn(to) is { State: RunState.Active } run && run.Number == numberInSave;
+        return startsFresh && !record.HasWon(to) && !underWay ? CrossingOutcome.StartFresh : CrossingOutcome.KeepEverything;
+    }
+
+    /// <summary>
+    /// Whether a save's Pokémon belong to a run before <paramref name="run"/>, one that was lost and started over after that
+    /// save. 0 is a save from before any run there.
+    /// </summary>
+    public static bool IsFromAnEarlierRun(RegionRun run, int numberInSave)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        return numberInSave > 0 && numberInSave < run.Number;
+    }
+
+    /// <summary>What the player can do after losing a later run: every way that is open, or only the server's choice if it is.</summary>
+    public static LaterLossWays WaysOn(LaterLossRule rule, bool canStartOver, bool canGoHome)
+    {
+        var open = (canStartOver ? LaterLossWays.StartOver : 0) | (canGoHome ? LaterLossWays.FlyBack : 0);
+        var chosen = rule switch
+        {
+            LaterLossRule.AlwaysStartOver => LaterLossWays.StartOver,
+            LaterLossRule.AlwaysFlyBack => LaterLossWays.FlyBack,
+            _ => LaterLossWays.None,
+        };
+        return (open & chosen) != 0 ? chosen : open;
+    }
+
+    /// <summary>Reads the <c>Fresh starts on</c> setting: ways separated by commas, or <c>none</c>.</summary>
+    /// <exception cref="FormatException">It names something else.</exception>
+    public static FreshStartWays ReadFreshStartWays(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var ways = FreshStartWays.None;
+        foreach (string way in text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            ways |= way.ToLowerInvariant() switch
+            {
+                "balloon" => FreshStartWays.Balloon,
+                "walking" => FreshStartWays.Walking,
+                "fly" => FreshStartWays.Fly,
+                "none" => FreshStartWays.None,
+                _ => throw new FormatException($"Fresh starts on: \"{way}\" isn't one of balloon, walking, Fly or none."),
+            };
+        }
+
+        return ways;
+    }
 
     public static int LevelCap(int badgeCount, IReadOnlyList<int> capList)
     {

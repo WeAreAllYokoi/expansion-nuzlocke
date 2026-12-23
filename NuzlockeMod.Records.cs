@@ -17,15 +17,12 @@ public sealed partial class NuzlockeMod
         state.ChampionScriptQueued = false;
         state.PendingChampionSteps.Clear();
         loaded.Game.SaveData.Remove(BallsGivenKey);
+        ResetCrossings(state);
 
         if (state.PendingNewGameChoice)
         {
             state.PendingNewGameChoice = false;
-            state.Record = new RunRecord
-            {
-                State = RunState.Active,
-                Rules = loaded.DefaultOptions,
-            };
+            state.Record = RunRecord.Start(state.Region, loaded.DefaultOptions);
             state.RecordLoaded = true;
             state.PendingNewGameSave = true;
             ApplyRules(e.Guest, state);
@@ -83,23 +80,56 @@ public sealed partial class NuzlockeMod
             return;
         }
 
-        if (state.Record.State == RunState.Lost)
+        FindRegion(context, state);
+        if (EndRunIfLost(context, state))
         {
-            state.PendingLostNotices.Clear();
-            state.PostBattleScriptQueued = false;
-            loaded.Mod.Log.Info($"{PlayerName()}'s Nuzlocke run was already lost; closing character.");
-            CloseCharacter("Run was already lost");
-            loaded.Game.RunAtFieldBoundary(c => loaded.Game.GameOver.ShowNow(c, BuildGameOverSpec()));
             return;
         }
 
-        if (state.Record.State == RunState.Won)
+        if (state.Record.RegionsWon.Count > 0)
         {
             AwardBadge(state);
-            QueueChampionSteps(state);
+            QueueChampionSteps(context, state);
         }
 
-        if (!IsChallengeActive(state))
+        GoOnWithRun(context, state);
+    }
+
+    /// <summary>
+    /// Shows the game over screen if the run in the player's region is already lost, which a save from before the loss doesn't
+    /// know. False when the run goes on.
+    /// </summary>
+    private bool EndRunIfLost(GuestContext context, GameState state)
+    {
+        var loaded = Loaded;
+        bool isLater = state.Record.IsLaterRun(state.Region);
+        if (isLater ? !IsLostInThisSave(state) : state.Run?.State != RunState.Lost)
+        {
+            return false;
+        }
+
+        state.PendingLostNotices.Clear();
+        state.PostBattleScriptQueued = false;
+        if (isLater)
+        {
+            QueueLaterGameOver(state);
+            return true;
+        }
+
+        loaded.Mod.Log.Info($"{PlayerName()}'s Nuzlocke run was already lost; closing character.");
+        CloseCharacter("Run was already lost");
+        loaded.Game.RunAtFieldBoundary(c => loaded.Game.GameOver.ShowNow(c, BuildGameOverSpec()));
+        return true;
+    }
+
+    /// <summary>
+    /// Takes Pokémon that died out of the party and applies the run's rules, or the game's own without a run. The run ends if
+    /// nobody healthy is left after that.
+    /// </summary>
+    private void GoOnWithRun(GuestContext context, GameState state)
+    {
+        var loaded = Loaded;
+        if (state.ActiveRun is null)
         {
             state.PendingLostNotices.Clear();
             state.PostBattleScriptQueued = false;
@@ -107,15 +137,22 @@ public sealed partial class NuzlockeMod
             return;
         }
 
-        bool hadNonEggMon = HasNonEggPartyMon();
-        RemoveDeadFromParty(context, state);
+        bool removedAny = RemoveDeadFromParty(context, state);
         ApplyRules(context, state);
 
-        if (state.Record.State == RunState.Active && RulesStarted(context, state) && hadNonEggMon && IsPartyWiped())
+        // Only a death ends a run: a party without a healthy Pokémon and nobody just removed is still theirs to heal
+        if (state.Run is { State: RunState.Active } run && RulesStarted(context, state) && removedAny && IsPartyWiped())
         {
-            state.Record.State = RunState.Lost;
+            run.State = RunState.Lost;
             SaveRecord(state);
-            loaded.Mod.Log.Info($"{PlayerName()}'s Nuzlocke run ended at a load: every Pokémon in the party had died.");
+            state.PendingLostNotices.Clear();
+            loaded.Mod.Log.Info($"{PlayerName()}'s Nuzlocke run in {state.Region} ended: every Pokémon in the party had died.");
+            if (state.Record.IsLaterRun(state.Region))
+            {
+                QueueLaterGameOver(state);
+                return;
+            }
+
             CloseCharacter("Every Pokémon in the party had died");
             loaded.Game.RunAtFieldBoundary(c => loaded.Game.GameOver.ShowNow(c, BuildGameOverSpec()));
         }
@@ -129,7 +166,13 @@ public sealed partial class NuzlockeMod
     private void ApplyRules(GuestContext context, GameState state)
     {
         var loaded = Loaded;
-        if (state.Record.State == RunState.Active && !state.Record.Rules.TradesBeforeChampion)
+        if (state.Run is not { } run)
+        {
+            ResetRulesToNormal(context);
+            return;
+        }
+
+        if (run.State == RunState.Active && !run.Rules.TradesBeforeChampion)
         {
             _characters?.RefuseTrades("Nuzlocke characters cannot trade until they become Champion.");
         }
@@ -145,40 +188,34 @@ public sealed partial class NuzlockeMod
             return;
         }
 
-        ApplyLevelCap(context, state);
+        ApplyLevelCap(context, state, run);
 
-        uint bagRule = state.Record.Rules.ItemsInBattle switch
+        uint bagRule = run.Rules.ItemsInBattle switch
         {
             BattleItemsRule.NotInTrainerBattles or BattleItemsRule.Never => loaded.NoBagAgainstTrainer,
             _ => loaded.NoBagRestriction,
         };
         loaded.Game.Vars.Set(context, loaded.NoBagVar, bagRule);
 
-        if (state.Record.Rules.BattleStyleSet)
+        if (run.Rules.BattleStyleSet)
         {
             SetBattleStyleSet();
         }
     }
 
-    private void ApplyLevelCap(GuestContext context, GameState state)
+    private void ApplyLevelCap(GuestContext context, GameState state, RegionRun run)
     {
         var loaded = Loaded;
-        if (state.Record.Rules.LevelCaps == LevelCapRule.Off)
+        if (run.Rules.LevelCaps == LevelCapRule.Off)
         {
             loaded.Game.Vars.Set(context, loaded.LevelCapVar, loaded.MaxLevel);
             return;
         }
 
-        int badges = 0;
-        foreach (uint flag in loaded.BadgeFlagIds)
-        {
-            if (loaded.Game.Flags.Get(context, flag))
-            {
-                badges++;
-            }
-        }
+        var region = loaded.Regions[state.Region];
+        int badges = region.BadgeFlags.Count(flag => loaded.Game.Flags.Get(context, flag));
 
-        loaded.Game.Vars.Set(context, loaded.LevelCapVar, (uint)NuzlockeRules.LevelCap(badges, NuzlockeRules.DefaultLevelCaps));
+        loaded.Game.Vars.Set(context, loaded.LevelCapVar, (uint)NuzlockeRules.LevelCap(badges, region.LevelCaps));
     }
 
     private void ResetRulesToNormal(GuestContext context)
@@ -220,12 +257,9 @@ public sealed partial class NuzlockeMod
     }
 
     private bool RulesStarted(GuestContext context, GameState state) =>
-        state.Record.Rules.RulesStart == RulesStartRule.AtOnce
-        || Loaded.Game.Flags.Get(context, Loaded.AdventureStartedFlag);
-
-    private static bool IsChallengeActive(GameState state) =>
-        state.Record.State == RunState.Active
-        || (state.Record.State == RunState.Won && state.Record.Rules.AfterChampion == AfterChampionRule.RulesContinue);
+        state.Run is { } run
+        && (run.KeptBelongings || run.Rules.RulesStart == RulesStartRule.AtOnce
+            || Loaded.Game.Flags.Get(context, Loaded.Regions[state.Region].PokeBallsFlag));
 
     private string PlayerName()
     {
@@ -272,7 +306,7 @@ public sealed partial class NuzlockeMod
             return;
         }
 
-        byte[]? bytes = state.Record.State == RunState.None ? null : state.Record.ToJson();
+        byte[]? bytes = !state.Record.IsNuzlocke ? null : state.Record.ToJson();
         _characters.SetRecord(ModId, RunKey, bytes);
     }
 }

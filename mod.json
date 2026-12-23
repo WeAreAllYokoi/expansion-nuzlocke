@@ -2,7 +2,7 @@
   "id": "nuzlocke",
   "game_id": "emerald-expansion",
   "display_name": "Nuzlocke Mode",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "authors": [
     "WeAreAllYokoi"
   ],
@@ -10,7 +10,7 @@
   "short_description": "Adds the Nuzlocke challenge to new games.",
   "description": "Asks new players in Professor Birch's intro if they want to take the Nuzlocke challenge. Fainted Pokémon are lost for good, each area allows only the first encounter, and a whiteout ends the run.",
   "dependencies": [
-    "emerald-expansion-sdk:^0.2.18"
+    "emerald-expansion-sdk:^0.2.24"
   ],
   "enabled_by_default": true,
   "config_schema": {
@@ -83,7 +83,7 @@
         "type": "Enum",
         "options": [
           "off",
-          "15, 19, 24, 29, 31, 33, 42, 46, 58"
+          "by badges"
         ],
         "default": "off"
       },
@@ -127,6 +127,47 @@
           "rules continue"
         ],
         "default": "rules end"
+      },
+      {
+        "id": "arrivals-start-fresh",
+        "name": "Arrivals start fresh",
+        "type": "Enum",
+        "options": [
+          "yes",
+          "no"
+        ],
+        "default": "yes",
+        "description": "Whether Nuzlocke characters start with nothing in a region they haven't won. What they had is kept for them."
+      },
+      {
+        "id": "fresh-starts-on",
+        "name": "Fresh starts on",
+        "type": "String",
+        "default": "balloon, walking, Fly",
+        "description": "The ways into another region that start a character fresh: any of balloon, walking and Fly, or none. With none, one run covers every region."
+      },
+      {
+        "id": "warn-before-a-fresh-start",
+        "name": "Warn before a fresh start",
+        "type": "Enum",
+        "options": [
+          "yes",
+          "no"
+        ],
+        "default": "yes",
+        "description": "Whether the player is told and asked before a fresh start."
+      },
+      {
+        "id": "when-a-later-run-is-lost",
+        "name": "When a later run is lost",
+        "type": "Enum",
+        "options": [
+          "ask the player",
+          "always START OVER HERE",
+          "always FLY BACK"
+        ],
+        "default": "ask the player",
+        "description": "What follows losing a run in another region. Losing the first run before winning a region closes the character, and so does a loss that leaves no way to go on."
       },
       {
         "id": "animated-card-designs",

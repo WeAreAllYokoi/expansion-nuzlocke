@@ -40,18 +40,6 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
     // include/constants/item.h
     private const uint DefaultPocketPokeBalls = 1;
 
-    private static readonly string[] BadgeFlags =
-    [
-        "FLAG_BADGE01_GET",
-        "FLAG_BADGE02_GET",
-        "FLAG_BADGE03_GET",
-        "FLAG_BADGE04_GET",
-        "FLAG_BADGE05_GET",
-        "FLAG_BADGE06_GET",
-        "FLAG_BADGE07_GET",
-        "FLAG_BADGE08_GET",
-    ];
-
     private readonly ConditionalWeakTable<object, GameState> _states = [];
     private LoadedState? _loaded;
     private IServerCharacters? _characters;
@@ -70,9 +58,8 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
         NuzlockeOptions defaultOptions,
         ushort levelCapVar,
         ushort noBagVar,
-        uint adventureStartedFlag,
-        IReadOnlyDictionary<uint, string> championFlags,
-        uint[] badgeFlagIds,
+        CrossingOptions crossings,
+        IReadOnlyDictionary<string, RegionFacts> regions,
         uint uncoveredBattleMask,
         uint maxLevel,
         uint noBagRestriction,
@@ -93,12 +80,12 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
         public AnimatedDesignsRule AnimatedDesigns { get; } = animatedDesigns;
         public NuzlockeOptions DefaultOptions { get; } = defaultOptions;
         public ushort LevelCapVar { get; } = levelCapVar;
+        public IReadOnlyList<int> Hms { get; } = [.. Enumerable.Range(1, 8).Select(i => (int)game.Ids.Items[$"ITEM_HM0{i}"])];
         public ushort NoBagVar { get; } = noBagVar;
-        public uint AdventureStartedFlag { get; } = adventureStartedFlag;
+        public CrossingOptions Crossings { get; } = crossings;
 
-        /// <summary>The region each Champion flag is for.</summary>
-        public IReadOnlyDictionary<uint, string> ChampionFlags { get; } = championFlags;
-        public uint[] BadgeFlagIds { get; } = badgeFlagIds;
+        /// <summary>What the mod knows of each region, by <see cref="WonRegion"/>.</summary>
+        public IReadOnlyDictionary<string, RegionFacts> Regions { get; } = regions;
         public uint UncoveredBattleMask { get; } = uncoveredBattleMask;
         public uint MaxLevel { get; } = maxLevel;
         public uint NoBagRestriction { get; } = noBagRestriction;
@@ -117,6 +104,15 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
     {
         public RunRecord Record = new();
         public bool RecordLoaded;
+
+        /// <summary>The region whose run applies: the one the player is in, or the first run's when one run covers them all.</summary>
+        public string Region = WonRegion.Hoenn;
+
+        public RegionRun? Run => Record.RunIn(Region);
+
+        /// <summary>That run, while its rules apply.</summary>
+        public RegionRun? ActiveRun => Run is { State: RunState.Active }
+            or { State: RunState.Won, Rules.AfterChampion: AfterChampionRule.RulesContinue } ? Run : null;
         public bool PendingNewGameChoice;
         public bool PendingNewGameSave;
         public bool InCoveredBattle;
@@ -126,6 +122,16 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
         public bool PostBattleScriptQueued;
         public bool ChampionScriptQueued;
         public readonly Queue<ChampionStepText> PendingChampionSteps = new();
+
+        /// <summary>The tile the player last left through a warp or a map's edge.</summary>
+        public (MapId Map, int X, int Y)? LeftFrom;
+        public bool Flew;
+        public bool CrossingQueued;
+        public bool LaterGameOverQueued;
+
+        /// <summary>Who could still fight as the battle started, by personality and original trainer.</summary>
+        public HashSet<(uint Personality, uint OtId)> HealthyAtStart = [];
+        public BelongingsResult? LastJoin;
     }
 
     private sealed record LostMonNotice(string Nickname, int HeldItem, bool WentToPc);
@@ -163,6 +169,7 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
         var game = ExpansionSdk.Attach(mod);
         _ = game.Catching;
         _ = game.GameOver;
+        _ = game.FastTravel;
 
         var (levelCapVar, noBagVar) = ConfigurePlatformBindings(game);
         _loaded = CreateLoadedState(
@@ -172,6 +179,7 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
             offerNuzlockeMode,
             ReadAnimatedDesigns(mod.Settings),
             defaultOptions,
+            ReadCrossings(mod.Settings),
             levelCapVar,
             noBagVar);
 
@@ -181,6 +189,7 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
             RegisterIntroQuestion(game);
         }
         DefineScripts(game);
+        SetUpCrossings(game);
         SetUpTrainerCard(game, ReadCardBadges(mod.Settings));
         DefineChampionScript(game, AddChampionsBall(mod, game, texts.ChampionsBall));
 
@@ -211,22 +220,10 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
         bool offerNuzlockeMode,
         AnimatedDesignsRule animatedDesigns,
         NuzlockeOptions defaultOptions,
+        CrossingOptions crossings,
         ushort levelCapVar,
         ushort noBagVar)
     {
-        uint adventureStartedFlag = (uint)game.Ids.Flags["FLAG_ADVENTURE_STARTED"];
-        var championFlags = new Dictionary<uint, string>
-        {
-            [(uint)game.Ids.Flags["FLAG_IS_CHAMPION"]] = WonRegion.Hoenn,
-        };
-        // Kanto's own FLAG_IS_CHAMPION says its Network Machine is linked, so its win is the game-clear flag
-        if (game.Layout.Descriptor.TryGetNamedValue("ADMG_KANTO_FLAG_SYS_GAME_CLEAR", out long kantoClear))
-        {
-            championFlags[(uint)kantoClear] = WonRegion.Kanto;
-        }
-
-        uint[] badgeFlagIds = [.. BadgeFlags.Select(name => (uint)game.Ids.Flags[name])];
-
         uint frontierMask = game.Layout.Descriptor.TryGetNamedValue("BATTLE_TYPE_FRONTIER", out long frontier)
             ? (uint)frontier
             : ConstantOr(game, "BATTLE_TYPE_BATTLE_TOWER", DefaultBattleTypeBattleTower)
@@ -272,9 +269,8 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
             defaultOptions,
             levelCapVar,
             noBagVar,
-            adventureStartedFlag,
-            championFlags,
-            badgeFlagIds,
+            crossings,
+            RegionFacts.Read(game),
             uncoveredBattleMask,
             maxLevel,
             noBagRestriction,

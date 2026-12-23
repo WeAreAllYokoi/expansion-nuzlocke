@@ -6,6 +6,7 @@ internal sealed record NuzlockeTexts(
     IntroTexts Intro,
     DuringRunTexts DuringRun,
     GameOverTexts GameOver,
+    LaterRunTexts LaterRun,
     ChampionTexts Champion,
     CardLookTexts CardLook,
     BallTexts ChampionsBall)
@@ -42,12 +43,28 @@ internal sealed record GameOverTexts(
     IReadOnlyList<string> Pages,
     string Title);
 
+/// <summary>The texts of a run in another region: the warning before it, and what follows losing it.</summary>
+internal sealed record LaterRunTexts(
+    string CaptainWarning,
+    string CrossingWarning,
+    string BelongingsStay,
+    string CrossingBelongingsStay,
+    string CaptainQuestion,
+    string CrossingQuestion,
+    IReadOnlyList<string> GameOverPages,
+    string Question,
+    string StartOver,
+    string StartOverReply,
+    string FlyBack,
+    string FlyBackReply);
+
 internal sealed record ChampionTexts(
     string Completed,
     string BadgeEarned,
     string BadgeName,
     string RulesEnded,
     string TradesOpen,
+    string EverythingBack,
     string BallReceived);
 
 /// <summary>The look chooser's texts. The names are keyed by the look's ID, the region and the animation.</summary>

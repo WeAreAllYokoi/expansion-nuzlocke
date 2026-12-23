@@ -16,7 +16,7 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="EmeraldExpansion.Sdk" Version="0.2.18" />
+    <PackageReference Include="EmeraldExpansion.Sdk" Version="0.2.24" />
     <None Include="../texts.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

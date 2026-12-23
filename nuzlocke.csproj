@@ -17,7 +17,7 @@
   </ItemGroup>
   <!-- For compiling only: the game server provides these -->
   <ItemGroup>
-    <PackageReference Include="EmeraldExpansion.Sdk" Version="0.2.18" PrivateAssets="all" ExcludeAssets="runtime" />
-    <PackageReference Include="ADMG101.ModApi" Version="0.1.16" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="EmeraldExpansion.Sdk" Version="0.2.24" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="ADMG101.ModApi" Version="0.1.23" PrivateAssets="all" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>

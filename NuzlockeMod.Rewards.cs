@@ -41,6 +41,7 @@ public sealed partial class NuzlockeMod
         Badge,
         Look,
         Ball,
+        Belongings,
     }
 
     private static ContentRef AddChampionsBall(Mod mod, ExpansionGame game, BallTexts texts)
@@ -131,8 +132,52 @@ public sealed partial class NuzlockeMod
             call.SetVar(AnswerVar, (uint)step.Step);
         });
 
-        // After AddItem: 0 when neither the bag nor the PC has room, 1 when the ball is in the bag, 2 when it's in the PC
-        var ballAdded = game.Scripts.Native("nuzlocke-ball-added", call =>
+        // 1 when everything the player left in the regions they won is back, 0 when some of it still waits for room
+        var joined = game.Scripts.Native("nuzlocke-join-belongings", call => call.SetVar(AnswerVar, JoinBelongings(call.Context, Current) ? 1u : 0u));
+
+        var ballAdded = DefineBallAdded(game);
+        game.Scripts.Define(ChampionScript, s =>
+        {
+            s.LockAll()
+                .Mark(s.Label("loop"))
+                .CallNative(next)
+                .GotoIf(AnswerVar, Comparison.Equal, (int)ChampionStep.Done, s.Label("done"))
+                .GotoIf(AnswerVar, Comparison.Equal, (int)ChampionStep.Badge, s.Label("badge"))
+                .GotoIf(AnswerVar, Comparison.Equal, (int)ChampionStep.Look, s.Label("look"))
+                .GotoIf(AnswerVar, Comparison.Equal, (int)ChampionStep.Ball, s.Label("ball"))
+                .GotoIf(AnswerVar, Comparison.Equal, (int)ChampionStep.Belongings, s.Label("belongings"))
+                .MsgBox("{STR_VAR_1}", MessageBox.Default)
+                .Goto(s.Label("loop"))
+                .Mark(s.Label("badge"));
+            MessageWithFanfare(s, champion.BadgeEarned, "MUS_OBTAIN_BADGE")
+                .Goto(s.Label("loop"))
+                .Mark(s.Label("belongings"))
+                .CallNative(joined)
+                .GotoIf(AnswerVar, Comparison.Equal, 0, s.Label("loop"))
+                .MsgBox(champion.EverythingBack, MessageBox.Default)
+                .Goto(s.Label("loop"))
+                .Mark(s.Label("look"));
+            game.TrainerCard.ChooseLook(s, BuildChooser)
+                .Goto(s.Label("loop"))
+                .Mark(s.Label("ball"))
+                .AddItem(ball, itemVar: BallItemVar)
+                .CallNative(ballAdded)
+                .GotoIf(AnswerVar, Comparison.Equal, 0, s.Label("done"));
+            MessageWithFanfare(s, champion.BallReceived, "MUS_OBTAIN_ITEM")
+                .GotoIf(AnswerVar, Comparison.Equal, 1, s.Label("loop"))
+                .MsgBox(loaded.Texts.DuringRun.ItemToPc, MessageBox.Default)
+                .Goto(s.Label("loop"))
+                .Mark(s.Label("done"))
+                .ReleaseAll()
+                .End();
+        });
+    }
+
+    // After AddItem: 0 when neither the bag nor the PC has room, 1 when the ball is in the bag, 2 when it's in the PC
+    private ScriptNative DefineBallAdded(ExpansionGame game)
+    {
+        var loaded = Loaded;
+        return game.Scripts.Native("nuzlocke-ball-added", call =>
         {
             uint item = call.GetVar(BallItemVar);
             uint where = call.GetVar(AnswerVar) != 0 ? 1u : 0u;
@@ -152,36 +197,6 @@ public sealed partial class NuzlockeMod
             }
 
             call.SetVar(AnswerVar, where);
-        });
-
-        game.Scripts.Define(ChampionScript, s =>
-        {
-            s.LockAll()
-                .Mark(s.Label("loop"))
-                .CallNative(next)
-                .GotoIf(AnswerVar, Comparison.Equal, (int)ChampionStep.Done, s.Label("done"))
-                .GotoIf(AnswerVar, Comparison.Equal, (int)ChampionStep.Badge, s.Label("badge"))
-                .GotoIf(AnswerVar, Comparison.Equal, (int)ChampionStep.Look, s.Label("look"))
-                .GotoIf(AnswerVar, Comparison.Equal, (int)ChampionStep.Ball, s.Label("ball"))
-                .MsgBox("{STR_VAR_1}", MessageBox.Default)
-                .Goto(s.Label("loop"))
-                .Mark(s.Label("badge"));
-            MessageWithFanfare(s, champion.BadgeEarned, "MUS_OBTAIN_BADGE")
-                .Goto(s.Label("loop"))
-                .Mark(s.Label("look"));
-            game.TrainerCard.ChooseLook(s, BuildChooser)
-                .Goto(s.Label("loop"))
-                .Mark(s.Label("ball"))
-                .AddItem(ball, itemVar: BallItemVar)
-                .CallNative(ballAdded)
-                .GotoIf(AnswerVar, Comparison.Equal, 0, s.Label("done"));
-            MessageWithFanfare(s, champion.BallReceived, "MUS_OBTAIN_ITEM")
-                .GotoIf(AnswerVar, Comparison.Equal, 1, s.Label("loop"))
-                .MsgBox(loaded.Texts.DuringRun.ItemToPc, MessageBox.Default)
-                .Goto(s.Label("loop"))
-                .Mark(s.Label("done"))
-                .ReleaseAll()
-                .End();
         });
     }
 
@@ -262,27 +277,32 @@ public sealed partial class NuzlockeMod
     /// Queues whatever a Champion hasn't received yet and runs it at the next moment the player can walk. A reset or a leave
     /// part way brings the rest back at the next load.
     /// </summary>
-    private void QueueChampionSteps(GameState state)
+    private void QueueChampionSteps(GuestContext context, GameState state)
     {
         var champion = Loaded.Texts.Champion;
         var record = state.Record;
         var steps = state.PendingChampionSteps;
         steps.Clear();
-        if (record.ChampionLinesPending)
+        if (record.ChampionLinesPending && (record.RunIn(record.RegionsWon[^1]) ?? state.Run) is { } won)
         {
             var lines = new List<ChampionStepText> { new(ChampionStep.Line, champion.Completed), new(ChampionStep.Badge) };
-            if (record.Rules.AfterChampion == AfterChampionRule.RulesEnd)
+            if (won.Rules.AfterChampion == AfterChampionRule.RulesEnd)
             {
                 lines.Add(new(ChampionStep.Line, champion.RulesEnded));
             }
 
-            if (!record.Rules.TradesBeforeChampion)
+            if (!won.Rules.TradesBeforeChampion)
             {
                 lines.Add(new(ChampionStep.Line, champion.TradesOpen));
             }
 
             lines[^1] = lines[^1] with { EndsLines = true };
             lines.ForEach(steps.Enqueue);
+        }
+
+        if (RegionsToJoin(context, state).Any())
+        {
+            steps.Enqueue(new(ChampionStep.Belongings));
         }
 
         if (record.LookPending)
@@ -303,25 +323,25 @@ public sealed partial class NuzlockeMod
         }
     }
 
-    private void WinRegion(GuestContext context, GameState state, string region)
+    private void WinRegion(GuestContext context, GameState state, RegionRun run, string region)
     {
         var loaded = Loaded;
         var record = state.Record;
-        record.State = RunState.Won;
+        run.State = RunState.Won;
         record.RegionsWon.Add(region);
         record.ChampionLinesPending = true;
         record.LookPending = true;
         SaveRecord(state);
         AwardBadge(state);
-        loaded.Mod.Log.Info($"{PlayerName()} became Champion of {region} in the Nuzlocke challenge, with {record.Dead.Count} Pokémon lost.");
+        loaded.Mod.Log.Info($"{PlayerName()} became Champion of {region} in the Nuzlocke challenge, with {run.Dead.Count} Pokémon lost.");
 
         _characters?.RefuseTrades(null);
-        if (record.Rules.AfterChampion == AfterChampionRule.RulesEnd)
+        if (run.Rules.AfterChampion == AfterChampionRule.RulesEnd)
         {
             ResetRulesToNormal(context);
         }
 
-        QueueChampionSteps(state);
+        QueueChampionSteps(context, state);
     }
 
     /// <summary>Puts the badge on the back of the card, with every region won, unless it's there already.</summary>
@@ -339,7 +359,7 @@ public sealed partial class NuzlockeMod
             return;
         }
 
-        _achievements.Award(ModId, BadgeId, Loaded.Texts.Champion.BadgeName, regions, $"lost {state.Record.Dead.Count} Pokémon");
+        _achievements.Award(ModId, BadgeId, Loaded.Texts.Champion.BadgeName, regions, $"lost {state.Record.DeadCount} Pokémon");
     }
 
     private sealed record ChampionStepText(ChampionStep Step, string Text = "", bool EndsLines = false);

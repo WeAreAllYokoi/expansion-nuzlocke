@@ -14,7 +14,7 @@ public sealed partial class NuzlockeMod
         state.InCoveredWildBattle = false;
         state.PendingWildSpeciesOrLine = 0;
 
-        if (!IsChallengeActive(state) || !RulesStarted(e.Guest, state))
+        if (state.ActiveRun is not { } run || !RulesStarted(e.Guest, state))
         {
             return;
         }
@@ -32,6 +32,7 @@ public sealed partial class NuzlockeMod
         }
 
         state.InCoveredBattle = true;
+        state.HealthyAtStart = [.. PartyMons().Where(m => m.Hp > 0).Select(m => (m.Personality, m.OtId))];
         _characters?.KeepLoaded(TimeSpan.FromMinutes(30));
         ApplyRules(e.Guest, state);
 
@@ -47,28 +48,28 @@ public sealed partial class NuzlockeMod
         }
 
         state.InCoveredWildBattle = true;
-        string areaKey = AreaKey(state, battle);
-        int speciesOrLine = SpeciesOrLine(e.Guest, state, enemy.Species);
+        string areaKey = AreaKey(run, battle);
+        int speciesOrLine = SpeciesOrLine(e.Guest, run, enemy.Species);
         state.PendingWildSpeciesOrLine = speciesOrLine;
         bool isScripted = battle.WildSource == WildBattleSource.Scripted;
 
         var partyLines = new HashSet<int>();
-        if (state.Record.Rules.DupesClause != DupesRule.Off)
+        if (run.Rules.DupesClause != DupesRule.Off)
         {
             for (int i = 0; i < loaded.Game.Party.Count; i++)
             {
                 var mon = loaded.Game.Party.Read(i);
                 if (mon.HasSpecies && !mon.IsEgg)
                 {
-                    partyLines.Add(SpeciesOrLine(e.Guest, state, mon.Species));
+                    partyLines.Add(SpeciesOrLine(e.Guest, run, mon.Species));
                 }
             }
         }
 
-        var decision = NuzlockeRules.AreaDecision(state.Record, areaKey, speciesOrLine, enemy.IsShiny, isScripted, partyLines);
+        var decision = NuzlockeRules.AreaDecision(run, areaKey, speciesOrLine, enemy.IsShiny, isScripted, partyLines);
         if (decision == AreaOutcome.UsesArea)
         {
-            state.Record.AreasUsed[areaKey] = speciesOrLine;
+            run.AreasUsed[areaKey] = speciesOrLine;
             SaveRecord(state);
         }
         else if (decision is AreaOutcome.RefuseCatch or AreaOutcome.RefuseCatchKeepArea)
@@ -81,28 +82,50 @@ public sealed partial class NuzlockeMod
     {
         var loaded = Loaded;
         var state = Current;
-        if (!state.InCoveredBattle || !IsChallengeActive(state))
+        if (!state.InCoveredBattle || state.ActiveRun is not { } run)
         {
             return;
         }
 
         var mon = loaded.Game.Party.Read(e.Slot);
         string area = CurrentAreaName(e.Battle);
-        if (!state.Record.IsDead(e.Personality, e.OriginalTrainerId))
+        RecordDeath(state, run, mon, area);
+        if (run.State == RunState.Active && IsPartyWiped())
         {
-            state.Record.Dead.Add(new DeadPokemon(e.Personality, e.OriginalTrainerId, e.Species, mon.Nickname, area));
-            SaveRecord(state);
-            loaded.Mod.Log.Info($"{PlayerName()}'s {mon.Nickname} ({SpeciesDisplayName(e.Species)}) died on {area}.");
-        }
+            // One move can take two at once: the first to be reported ends the run, so the other is recorded here
+            foreach (var other in PartyMons().Where(m => m.Hp == 0 && state.HealthyAtStart.Contains((m.Personality, m.OtId))).ToArray())
+            {
+                RecordDeath(state, run, other, area);
+            }
 
-        if (state.Record.State == RunState.Active && IsPartyWiped())
-        {
-            state.Record.State = RunState.Lost;
+            run.State = RunState.Lost;
             SaveRecord(state);
-            loaded.Mod.Log.Info($"{PlayerName()}'s Nuzlocke challenge ended on {area}.");
+            loaded.Mod.Log.Info($"{PlayerName()}'s Nuzlocke challenge in {state.Region} ended on {area}.");
+            if (state.Record.IsLaterRun(state.Region))
+            {
+                loaded.Game.GameOver.Request(e.Guest, BuildLaterGameOverSpec(e.Guest, state, loaded.Crossings.WhenLost));
+                return;
+            }
+
             CloseCharacter($"Whole party fainted on {area}");
             loaded.Game.GameOver.Request(e.Guest, BuildGameOverSpec());
         }
+    }
+
+    private void RecordDeath(GameState state, RegionRun run, PartyMon mon, string area)
+    {
+        if (!state.Record.IsDead(mon.Personality, mon.OtId))
+        {
+            run.Dead.Add(new DeadPokemon(mon.Personality, mon.OtId, mon.Species, mon.Nickname, area));
+            SaveRecord(state);
+            Loaded.Mod.Log.Info($"{PlayerName()}'s {mon.Nickname} ({SpeciesDisplayName(mon.Species)}) died on {area}.");
+        }
+    }
+
+    private IEnumerable<PartyMon> PartyMons()
+    {
+        var party = Loaded.Game.Party;
+        return Enumerable.Range(0, party.Count).Select(party.Read).Where(m => m.HasSpecies && !m.IsEgg);
     }
 
     private void OnBattleEnded(GameEventContext e)
@@ -120,14 +143,14 @@ public sealed partial class NuzlockeMod
         state.PendingWildSpeciesOrLine = 0;
         _characters?.StopKeepingLoaded();
 
-        if (!IsChallengeActive(state))
+        if (state.ActiveRun is not { } run)
         {
             return;
         }
 
         if (wildSpeciesOrLine != 0
             && Guest.Memory.Read8(loaded.BattleOutcomeAddr) == loaded.BattleOutcomeCaught
-            && state.Record.CaughtLines.Add(wildSpeciesOrLine))
+            && run.CaughtLines.Add(wildSpeciesOrLine))
         {
             SaveRecord(state);
         }
@@ -148,26 +171,26 @@ public sealed partial class NuzlockeMod
         var loaded = Loaded;
         var state = Current;
         EnsureRecordLoaded(state);
-        if (!IsChallengeActive(state))
+        if (state.ActiveRun is null)
         {
             return;
         }
 
-        if (e.Id == loaded.AdventureStartedFlag)
+        if (e.Id == loaded.Regions[state.Region].PokeBallsFlag)
         {
             ApplyRules(e.Guest, state);
             return;
         }
 
-        if (Array.IndexOf(loaded.BadgeFlagIds, e.Id) >= 0)
+        if (loaded.Regions[state.Region].BadgeFlags.Contains(e.Id))
         {
-            ApplyLevelCap(e.Guest, state);
+            ApplyRules(e.Guest, state);
             return;
         }
 
-        if (state.Record.State == RunState.Active && loaded.ChampionFlags.TryGetValue(e.Id, out string? region))
+        if (state.Run is { State: RunState.Active } run && loaded.Regions.Values.FirstOrDefault(r => r.ChampionFlag == e.Id) is { } won)
         {
-            WinRegion(e.Guest, state, region);
+            WinRegion(e.Guest, state, run, won.Name);
         }
     }
 
@@ -183,12 +206,12 @@ public sealed partial class NuzlockeMod
 
         var loaded = Loaded;
         var state = Current;
-        if (!state.InCoveredBattle || !IsChallengeActive(state))
+        if (!state.InCoveredBattle || state.ActiveRun is not { } run)
         {
             return;
         }
 
-        if (state.InCoveredWildBattle && state.Record.Rules.ItemsInBattle == BattleItemsRule.Never)
+        if (state.InCoveredWildBattle && run.Rules.ItemsInBattle == BattleItemsRule.Never)
         {
             if (loaded.Game.Functions.Call(context, "GetItemPocket", item).Value != loaded.PocketPokeBalls)
             {
@@ -218,6 +241,12 @@ public sealed partial class NuzlockeMod
             if (!mon.HasSpecies || !state.Record.IsDead(mon.Personality, mon.OtId))
             {
                 continue;
+            }
+
+            // The letter goes with the Pokémon, and its MAIL to the BAG as any held item does
+            if (game.Functions.Call(context, "MonHasMail", game.Party.AddressOf(i)).Value != 0)
+            {
+                game.Functions.Call(context, "TakeMailFromMon", game.Party.AddressOf(i));
             }
 
             bool wentToPc = false;
@@ -262,8 +291,8 @@ public sealed partial class NuzlockeMod
         return party;
     }
 
-    private int SpeciesOrLine(GuestContext context, GameState state, int species) =>
-        state.Record.Rules.DupesClause == DupesRule.EvolutionLine
+    private int SpeciesOrLine(GuestContext context, RegionRun run, int species) =>
+        run.Rules.DupesClause == DupesRule.EvolutionLine
             ? BaseSpecies(context, species)
             : species;
 
@@ -285,8 +314,8 @@ public sealed partial class NuzlockeMod
         return current;
     }
 
-    private string AreaKey(GameState state, BattleInfo battle) =>
-        state.Record.Rules.Area == AreaRule.EachMap
+    private string AreaKey(RegionRun run, BattleInfo battle) =>
+        run.Rules.Area == AreaRule.EachMap
             ? $"map:{Loaded.Game.Location.Map.Value}"
             : $"sec:{battle.RegionMapSectionId}";
 

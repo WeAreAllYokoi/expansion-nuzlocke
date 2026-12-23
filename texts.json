@@ -31,12 +31,30 @@
     ],
     "title": "GAME OVER"
   },
+  "laterRun": {
+    "captainWarning": "Where we're going, every TRAINER\\nstarts fresh, with nothing.",
+    "crossingWarning": "Beyond here, every TRAINER starts\\nfresh, with nothing.",
+    "belongingsStay": "Your POKéMON and items stay here,\\nsafe, for when you come back.",
+    "crossingBelongingsStay": "Your POKéMON and items stay behind,\\nsafe, for when you come back.",
+    "captainQuestion": "Still want to fly?",
+    "crossingQuestion": "Still want to go?",
+    "gameOverPages": [
+      "{PLAYER}'s whole party has fainted…",
+      "{PLAYER}'s NUZLOCKE CHALLENGE here\\nis over."
+    ],
+    "question": "What will {PLAYER} do?",
+    "startOver": "START OVER HERE",
+    "startOverReply": "{PLAYER}'s adventure here starts\\nover from the beginning.",
+    "flyBack": "FLY BACK",
+    "flyBackReply": "{PLAYER} flies back to everything\\n{PLAYER} left there."
+  },
   "champion": {
     "completed": "{PLAYER} completed the NUZLOCKE\\nCHALLENGE!",
     "badgeEarned": "{PLAYER} earned the\\nNUZLOCKE BADGE!",
     "badgeName": "NUZLOCKE BADGE",
     "rulesEnded": "From now on, fainted POKéMON\\nare no longer lost.",
     "tradesOpen": "You can now trade POKéMON with\\nother TRAINERS.",
+    "everythingBack": "Everything {PLAYER} left behind\\nis back in {PLAYER}'s PC!",
     "ballReceived": "{PLAYER} received the\\nCHAMPIONS BALL!"
   },
   "cardLook": {
