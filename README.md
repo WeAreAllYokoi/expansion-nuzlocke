@@ -5,6 +5,33 @@ Professor Birch asks whether they want to take the challenge (unless `Offer Nuzl
 the mod tracks their run in the server's character record and enforces the rules until they become Champion or white
 out.
 
+## What it shows
+
+This is a working example for romhackers: a challenge whose rules and records a game server keeps. Start with
+`NuzlockeMod.cs`, which connects the mod to the game's
+[events](https://github.com/WeAreAllYokoi/eesdk/blob/main/wiki/Events.md). From there:
+
+- **Keep a record the server owns.** `NuzlockeMod.Records.cs` stores each run in the server's character record, refuses
+  trades and closes a character whose run is lost.
+- **Ask a question in Professor Birch's intro.** `NuzlockeMod.Scripts.cs` has the question, and the
+  [event script](https://github.com/WeAreAllYokoi/eesdk/blob/main/wiki/Event-scripts.md) that tells players which Pokémon they lost.
+- **Change battles as they happen.** `NuzlockeMod.Battles.cs` refuses catches, removes fainted Pokémon once the battle
+  ends and shows the game over screen.
+- **Give rewards.** `NuzlockeMod.Rewards.cs` awards a badge, changes the Trainer Card and adds a new Poké Ball.
+- **Test the rules without the game.** `NuzlockeRules.cs` and `RunRecord.cs` don't touch the running
+  game, so `tests/NuzlockeTests.cs` can check them alone.
+
+It runs on our numbered builds of Emerald Expansion, build 47 now, and not on a hack you build yourself, which
+[needs its own SDK](https://github.com/WeAreAllYokoi/pokeemerald-expansion#an-sdk-for-your-own-hack).
+ADMG-101 and the packages this mod builds against aren't public yet, so for now you can read the code but not build or
+run it.
+
+### Not there yet
+
+- A run in a second region isn't built.
+- Showing one region's badges on the Trainer Card needs build 48, which isn't out.
+- The challenge needs a game server. Without one, Professor Birch still asks, but a yes starts a normal game.
+
 ## What the mod enforces
 
 - **Fainting is permanent.** Any party Pokémon that faints in a covered battle is recorded as dead and removed from the
@@ -108,7 +135,10 @@ character's run belongs to the cluster.
 
 | File | What it does |
 | --- | --- |
-| `NuzlockeMod.cs` | Mod entry point, SDK bindings, battle/flag/save event handlers, and item-use hook |
+| `NuzlockeMod.cs` | Where the mod starts: reads the settings and connects the other files to the game's events |
+| `NuzlockeMod.Battles.cs` | Catches, fainting, whiteouts, items used in battle, and what's lost after a battle |
+| `NuzlockeMod.Records.cs` | Loading, saving and closing a run, trades, level caps and bag rules |
+| `NuzlockeMod.Scripts.cs` | Professor Birch's question, and the messages after a battle |
 | `NuzlockeMod.Rewards.cs` | The Champion's lines, badge, Trainer Card look and CHAMPIONS BALL |
 | `CardLooks.cs` | The Trainer Card's colours and designs |
 | `NuzlockeRules.cs` | Pure rule checks for covered battles, area decisions, party wipe, badge level caps, and animations |
