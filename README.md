@@ -154,9 +154,10 @@ dotnet build -c Release
 To package the mod, put `mod.json`, `bin\Release\net10.0\nuzlocke.dll`, and `texts.json` at the root of a zip (for
 example `nuzlocke-1.2.0.zip`).
 
-Put the zip in the game server's mods folder, `server/mods` inside the server's data folder. Passing `--mods` to the
-game server is another way to fill that folder: on startup, it copies every `*.zip` from `--mods` into `server/mods`.
-Once installed, the mod offers the challenge to every new character unless `Offer Nuzlocke mode` is `No`.
+Put the zip in the `mods` folder of the game server's folder, and start the server again. That folder is there if the
+server was set up with `--new-server`. For a server started with `--listen` and no folder of its own, put the zip in the
+folder that `--mods` names. Once installed, the mod offers the challenge to every new character unless
+`Offer Nuzlocke mode` is `No`.
 
 If multiple servers share a save store, run the mod with the same settings on every server in the cluster, because a
 character's run belongs to the cluster.
