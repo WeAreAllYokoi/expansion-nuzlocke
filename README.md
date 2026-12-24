@@ -164,8 +164,9 @@ character's run belongs to the cluster.
 
 ## Settings and text
 
-- **Settings file:** `settings/nuzlocke.ini` next to the server's other settings — in `--settings` if given, otherwise
-  in `settings` beside `--save-store` (or `<out>/data/server/settings` when `--save-store` is not set).
+- **Settings file:** `settings/nuzlocke.ini` in the game server's folder, once the server has started with the mod. For a
+  server without a folder of its own, `nuzlocke.ini` is in the folder that `--settings` names. Without `--settings`, it's
+  in `settings` beside `--save-store`, or in `<out>/data/server/settings` if that isn't given either.
 - **Player text:** `texts.json` holds every line players see: Professor Birch's intro pages and prompt, in-run notices,
   the Captain's warning, game over pages and answers, Champion lines, the names of the Trainer Card looks (a starter's
   design has the species' name), and the CHAMPIONS BALL.
