@@ -26,8 +26,6 @@ This is a working example for romhackers: a challenge whose rules and records a 
 
 It runs on our numbered builds of Emerald Expansion, build 47 now, and not on a hack you build yourself, which
 [needs its own SDK](https://github.com/WeAreAllYokoi/pokeemerald-expansion#an-sdk-for-your-own-hack).
-ADMG-101 and the packages this mod builds against aren't public yet, so for now you can read the code but not build or
-run it.
 
 ### Not there yet
 
