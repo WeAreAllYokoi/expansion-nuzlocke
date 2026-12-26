@@ -10,6 +10,10 @@
       "If your whole party faints, your\\nadventure ends and is erased.",
       "Become the CHAMPION, and you'll\\nearn the NUZLOCKE BADGE!"
     ],
+    "eachRegion": [
+      "Each region is its own challenge.",
+      "You start each one with no POKéMON,\\nitems, or money."
+    ],
     "extraLevelCaps": "POKéMON can't level up past the\\nnext GYM LEADER's strongest.",
     "extraItemsNotInTrainerBattles": "You can't use items from the BAG\\nin battles with TRAINERS.",
     "extraItemsNever": "You can't use items from the BAG\\nin battle.",
@@ -47,6 +51,26 @@
     "startOverReply": "{PLAYER}'s adventure here starts\\nover from the beginning.",
     "flyBack": "FLY BACK",
     "flyBackReply": "{PLAYER} flies back to everything\\n{PLAYER} left there."
+  },
+  "travel": {
+    "flyFirst": "You can't fly to another region until\\nyou're the CHAMPION here.",
+    "otherwiseFirst": "Become the CHAMPION of {REGION} before\\nyou start another region.",
+    "rideFirst": [
+      "Sorry! You're on the NUZLOCKE\\nCHALLENGE, so you can't ride.",
+      "Become the CHAMPION of {REGION}, and the\\nAIR BOAT CAPTAIN can fly you to another."
+    ],
+    "rideLater": [
+      "Sorry! You're on the NUZLOCKE\\nCHALLENGE, so you can't ride.",
+      "The AIR BOAT CAPTAIN in {CITY}\\ncan fly you to another region."
+    ],
+    "regions": {
+      "hoenn": "HOENN",
+      "kanto": "KANTO"
+    },
+    "captainTowns": {
+      "hoenn": "LILYCOVE CITY",
+      "kanto": "VERMILION CITY"
+    }
   },
   "champion": {
     "completed": "{PLAYER} completed the NUZLOCKE\\nCHALLENGE!",

@@ -7,6 +7,7 @@ internal sealed record NuzlockeTexts(
     DuringRunTexts DuringRun,
     GameOverTexts GameOver,
     LaterRunTexts LaterRun,
+    TravelTexts Travel,
     ChampionTexts Champion,
     CardLookTexts CardLook,
     BallTexts ChampionsBall)
@@ -25,6 +26,7 @@ internal sealed record IntroTexts(
     IReadOnlyList<string> PagesBeforeTrades,
     string NoTradesPage,
     IReadOnlyList<string> PagesAfterTrades,
+    IReadOnlyList<string> EachRegion,
     string ExtraLevelCaps,
     string ExtraItemsNotInTrainerBattles,
     string ExtraItemsNever,
@@ -57,6 +59,15 @@ internal sealed record LaterRunTexts(
     string StartOverReply,
     string FlyBack,
     string FlyBackReply);
+
+/// <summary>What a player reads when they can't go to another region. The names and the Captain's towns are keyed by the region.</summary>
+internal sealed record TravelTexts(
+    string FlyFirst,
+    string OtherwiseFirst,
+    IReadOnlyList<string> RideFirst,
+    IReadOnlyList<string> RideLater,
+    IReadOnlyDictionary<string, string> Regions,
+    IReadOnlyDictionary<string, string> CaptainTowns);
 
 internal sealed record ChampionTexts(
     string Completed,

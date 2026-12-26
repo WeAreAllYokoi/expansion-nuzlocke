@@ -18,6 +18,10 @@ public sealed partial class NuzlockeMod
         }
 
         pages.AddRange(intro.PagesAfterTrades);
+        if (loaded.Crossings.AlwaysStartsRegionsOver(game))
+        {
+            pages.AddRange(intro.EachRegion);
+        }
 
         if (options.LevelCaps != LevelCapRule.Off)
         {

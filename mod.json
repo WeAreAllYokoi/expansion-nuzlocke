@@ -2,7 +2,7 @@
   "id": "nuzlocke",
   "game_id": "emerald-expansion",
   "display_name": "Nuzlocke Mode",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "authors": [
     "WeAreAllYokoi"
   ],
@@ -10,7 +10,7 @@
   "short_description": "Adds the Nuzlocke challenge to new games.",
   "description": "Asks new players in Professor Birch's intro if they want to take the Nuzlocke challenge. Fainted Pokémon are lost for good, each area allows only the first encounter, and a whiteout ends the run.",
   "dependencies": [
-    "emerald-expansion-sdk:^0.2.24"
+    "emerald-expansion-sdk:^0.2.30"
   ],
   "enabled_by_default": true,
   "config_schema": {
@@ -168,6 +168,17 @@
         ],
         "default": "ask the player",
         "description": "What follows losing a run in another region. Losing the first run before winning a region closes the character, and so does a loss that leaves no way to go on."
+      },
+      {
+        "id": "other-regions-open",
+        "name": "Other regions open",
+        "type": "Enum",
+        "options": [
+          "after the first win",
+          "from the start"
+        ],
+        "default": "after the first win",
+        "description": "When a Nuzlocke character can go to another region. It does nothing when one run covers every region. Where a Captain takes them there, a train still turns them away until they've won every region."
       },
       {
         "id": "animated-card-designs",

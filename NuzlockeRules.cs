@@ -32,6 +32,21 @@ public enum AnimatedDesignsRule
     Never,
 }
 
+/// <summary>Whether a character on the challenge can go to another region. The numbers are what the Linked Regions mod reads.</summary>
+public enum ChallengeStage
+{
+    /// <summary>
+    /// Every way of travelling is open: they aren't on the challenge, have one run for every region, or have won every region.
+    /// </summary>
+    None = 0,
+
+    /// <summary>They haven't won a region yet, and have to win the one they're in first.</summary>
+    FirstRegion = 1,
+
+    /// <summary>They can start another, but a train that asks turns them away where a Captain takes them there.</summary>
+    LaterRegion = 2,
+}
+
 public static class NuzlockeRules
 {
     public static readonly IReadOnlyList<int> HoennLevelCaps = [15, 19, 24, 29, 31, 33, 42, 46, 58];
@@ -111,6 +126,12 @@ public static class NuzlockeRules
         AnimatedDesignsRule.AfterSecondRegion => regionsWon > 1,
         _ => false,
     };
+
+    /// <summary>Where a character on the challenge stands, by how many of the game's regions they have won.</summary>
+    public static ChallengeStage Stage(int regionsWon, int regions, bool othersOpenAtOnce) =>
+        regionsWon >= regions ? ChallengeStage.None
+        : regionsWon > 0 || othersOpenAtOnce ? ChallengeStage.LaterRegion
+        : ChallengeStage.FirstRegion;
 
     /// <summary>
     /// What happens to what the player has when they reach a region from another. A region they set things aside in gives them

@@ -22,10 +22,18 @@ public sealed partial class NuzlockeMod
     private const uint YesNoTop = 8;
     private const uint CursorOnNo = 1;
 
-    private sealed record CrossingOptions(bool ArrivalsStartFresh, FreshStartWays Ways, bool Warn, LaterLossRule WhenLost)
+    private sealed record CrossingOptions(bool ArrivalsStartFresh, FreshStartWays Ways, bool Warn, LaterLossRule WhenLost, bool OthersOpenAtOnce)
     {
         /// <summary>Whether one run covers every region, because no way into another starts a character fresh.</summary>
         public bool OneRunEverywhere => Ways == FreshStartWays.None;
+
+        /// <summary>Whether characters start with nothing in a region they haven't won, on this game build.</summary>
+        public bool StartsRegionsOver(ExpansionGame game) =>
+            ArrivalsStartFresh && !OneRunEverywhere && game.HasBelongings && game.Regions.CanRestart;
+
+        /// <summary>Whether that holds for every way of getting there.</summary>
+        public bool AlwaysStartsRegionsOver(ExpansionGame game) =>
+            StartsRegionsOver(game) && Ways == (FreshStartWays.Balloon | FreshStartWays.Walking | FreshStartWays.Fly);
     }
 
     private static CrossingOptions ReadCrossings(IModSettings settings) => new(
@@ -37,12 +45,13 @@ public sealed partial class NuzlockeMod
             1 => LaterLossRule.AlwaysStartOver,
             2 => LaterLossRule.AlwaysFlyBack,
             _ => LaterLossRule.Ask,
-        });
+        },
+        settings.GetEnum("other-regions-open") == 1);
 
     private void SetUpCrossings(ExpansionGame game)
     {
         var loaded = Loaded;
-        if (loaded.Crossings.ArrivalsStartFresh && !loaded.Crossings.OneRunEverywhere && !(game.HasBelongings && game.Regions.CanRestart))
+        if (loaded.Crossings.ArrivalsStartFresh && !loaded.Crossings.OneRunEverywhere && !loaded.Crossings.StartsRegionsOver(game))
         {
             loaded.Mod.Log.Warn("This game build can't start a character fresh in another region, so Nuzlocke characters keep everything there.");
         }
@@ -56,7 +65,7 @@ public sealed partial class NuzlockeMod
         game.FastTravel.ChangeLanding((context, trip) =>
             LandingRegion(context, trip) is { } to
             && Arrive(context, SyncedState(), to, FreshStartWays.Balloon) == CrossingOutcome.StartFresh
-                ? HomeSpotIn(to).Landing
+                ? to.Beginning.Landing
                 : null);
 
         game.Events.MapEntered += OnMapEntered;
@@ -66,6 +75,7 @@ public sealed partial class NuzlockeMod
         // Walking over a map's edge has moved the player's position into the new map by the time that map loads
         game.Functions.Hook("CameraMove", _ => RememberTile(Current));
         DefineCrossingScript(game);
+        KeepToOneRegion(game);
     }
 
     private void RememberTile(GameState state)
@@ -115,7 +125,11 @@ public sealed partial class NuzlockeMod
             data.Set(LeftFromKey, new Departure(left.Map, left.X, left.Y, flew ? FreshStartWays.Fly : FreshStartWays.Walking).ToBytes());
         }
 
-        QueueCrossing(state);
+        // Whoever walks over a map's edge too early is about to be sent back (RefuseTravel), so nothing changes over
+        if (CanEnter(e.Guest, state, here))
+        {
+            QueueCrossing(state);
+        }
     }
 
     private void QueueCrossing(GameState state)
@@ -166,7 +180,7 @@ public sealed partial class NuzlockeMod
     {
         if (Arrive(context, state, here, WayHere()) == CrossingOutcome.StartFresh)
         {
-            var spot = HomeSpotIn(here);
+            var spot = here.Beginning;
             Teleport(context, Loaded.Game.Ids.Maps[spot.Map], spot.X, spot.Y);
         }
     }

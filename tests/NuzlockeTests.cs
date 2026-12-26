@@ -304,4 +304,14 @@ public sealed class NuzlockeTests
         Assert.Equal(58, NuzlockeRules.LevelCap(8, NuzlockeRules.HoennLevelCaps));
         Assert.Equal(58, NuzlockeRules.LevelCap(12, NuzlockeRules.HoennLevelCaps));
     }
+
+    [Theory]
+    [InlineData(0, 2, false, ChallengeStage.FirstRegion)]
+    [InlineData(1, 2, false, ChallengeStage.LaterRegion)]
+    [InlineData(2, 2, false, ChallengeStage.None)]
+    [InlineData(0, 2, true, ChallengeStage.LaterRegion)]
+    [InlineData(2, 2, true, ChallengeStage.None)]
+    [InlineData(1, 1, false, ChallengeStage.None)]
+    public void AnotherRegionOpensAfterTheFirstWinAndEveryWayAfterTheLast(int won, int regions, bool othersOpenAtOnce, ChallengeStage expected) =>
+        Assert.Equal(expected, NuzlockeRules.Stage(won, regions, othersOpenAtOnce));
 }

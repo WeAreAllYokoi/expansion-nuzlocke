@@ -17,7 +17,7 @@ public sealed partial class NuzlockeMod
         state.ChampionScriptQueued = false;
         state.PendingChampionSteps.Clear();
         loaded.Game.SaveData.Remove(BallsGivenKey);
-        ResetCrossings(state);
+        ResetCrossings(e.Guest, state);
 
         if (state.PendingNewGameChoice)
         {

@@ -18,19 +18,17 @@ This is a working example for romhackers: a challenge whose rules and records a 
 - **Change battles as they happen.** `NuzlockeMod.Battles.cs` refuses catches, removes fainted Pokémon once the battle
   ends and shows the game over screen.
 - **Start a player over in another region.** `NuzlockeMod.Crossings.cs` asks before a trip and changes where it lands,
-  `NuzlockeMod.Regions.cs` sets the player's Pokémon and items aside and starts Kanto over, and
+  `NuzlockeMod.Regions.cs` sets the player's Pokémon and items aside and starts a region over, and
   `NuzlockeMod.LaterRuns.cs` asks a question on the game over screen.
 - **Give rewards.** `NuzlockeMod.Rewards.cs` awards a badge, changes the Trainer Card and adds a new Poké Ball.
 - **Test the rules without the game.** `NuzlockeRules.cs` and `RunRecord.cs` don't touch the running
   game, so `tests/NuzlockeTests.cs` can check them alone.
 
-It runs on our numbered builds of Emerald Expansion, build 47 now, and not on a hack you build yourself, which
+It runs on our numbered builds of Emerald Expansion, build 48 now, and not on a hack you build yourself, which
 [needs its own SDK](https://github.com/WeAreAllYokoi/pokeemerald-expansion#an-sdk-for-your-own-hack).
 
 ### Not there yet
 
-- Starting fresh in another region, and showing one region's badges on the Trainer Card, need build 48, which isn't out.
-- The game can start Kanto over, but not Hoenn. A player who loses a later run in Hoenn can only fly back to Kanto.
 - The challenge needs a game server. Without one, Professor Birch still asks, but a yes starts a normal game.
 
 ## What the mod enforces
@@ -49,6 +47,12 @@ It runs on our numbered builds of Emerald Expansion, build 47 now, and not on a 
 
 ## Runs in another region
 
+Each region is a challenge of its own, played one at a time. The first is the one the new game begins in, and until the
+player wins it they can't go to another: Fly, a Captain, a door or a map's edge tells them so and leaves them where they
+are. After that win, the Air Boat Captain takes them on. A train that asks the game's travel rules turns them away until
+they've won every region, unless no Captain takes them there. Set `Other regions open` to `from the start` to open the
+other regions at once.
+
 A Nuzlocke player who travels to a region they haven't won starts with nothing there: no Pokémon, items or money, only
 their key items. What they had is kept for them, and they get it back whenever they return. Each region keeps its own
 Pokémon, items and run, so they can go back and forth, and their things change over on every trip until both regions
@@ -58,12 +62,10 @@ are won.
   Fly is asked on arrival, and a no takes them back to where they were.
 - **In Kanto,** they wake up in the player's house in Pallet Town. The rules start as Professor Oak gives them their
   first Poké Balls, and level caps count Kanto's badges.
+- **In Hoenn,** they arrive in the moving truck, where a new game begins.
 - **If the whole party faints,** that region's run is over, and the player chooses. `START OVER HERE` clears what they
   had there and begins the region again. `FLY BACK` returns them to what they left at home, and their next visit starts
   fresh.
-- **Hoenn can't start over.** A player who won Kanto first and then loses in Hoenn can only fly back. They keep Hoenn's
-  key items and HMs, which its story gives only once. Their next visit goes on from where Hoenn's story was, as a new
-  run, with the Pokémon, items and money they bring.
 - **Once both regions are won,** everything still set aside goes to the player's PC and bag. What doesn't fit waits, and
   is tried again at each new map and load.
 
@@ -73,9 +75,10 @@ don't count.
 
 With `Arrivals start fresh` set to `no`, or on a build older than 48, players bring everything with them, and the rules
 apply from the moment they arrive. Losing then takes only the Pokémon that died. `START OVER HERE`, which needs build
-48, begins the region again with the rest, except a Pokémon left in Route 5's Day Care. `FLY BACK` is offered while
-there's a Pokémon to go on with, in the party, the PC or a Day Care. With `Fresh starts on` set to `none`, the first run
-covers every region, except for players who already have runs in two.
+48, begins the region again with the rest, except a Pokémon left in Route 5's Day Care when that region is Kanto, or the
+plot items Hoenn's story gives again. `FLY BACK` is offered while there's a Pokémon to go on with, in the party, the PC
+or a Day Care. With `Fresh starts on` set to `none`, the first run covers every region, except for players who already
+have runs in two, and every region is open.
 
 ## What a Champion receives
 
@@ -123,6 +126,7 @@ under way.
 | `fresh-starts-on` | any of `balloon`, `walking` and `Fly`, or `none` | `balloon, walking, Fly` | The ways of arriving that start a player fresh |
 | `warn-before-a-fresh-start` | `yes`, `no` | `yes` | Tell the player, and ask, before a fresh start |
 | `when-a-later-run-is-lost` | `ask the player`, `always START OVER HERE`, `always FLY BACK` | `ask the player` | What follows losing a run in another region |
+| `other-regions-open` | `after the first win`, `from the start` | `after the first win` | When a character can go to another region |
 | `animated-card-designs` | `after winning more than one region`, `after any win`, `never` | `after winning more than one region` | When a Champion can animate their card's look |
 | `trainer-card-badges` | `Hoenn`, `Kanto`, `both` | `Hoenn` | Whose badges the Trainer Card's front shows, for every player |
 
@@ -152,7 +156,7 @@ dotnet build -c Release
 ```
 
 To package the mod, put `mod.json`, `bin\Release\net10.0\nuzlocke.dll`, and `texts.json` at the root of a zip (for
-example `nuzlocke-1.2.0.zip`).
+example `nuzlocke-1.3.0.zip`).
 
 Put the zip in the `mods` folder of the game server's folder, and start the server again. That folder is there if the
 server was set up with `--new-server`. For a server started with `--listen` and no folder of its own, put the zip in the
@@ -181,6 +185,7 @@ character's run belongs to the cluster.
 | `NuzlockeMod.Scripts.cs` | Professor Birch's question, and the messages after a battle |
 | `NuzlockeMod.Crossings.cs` | The ways into another region: the Captain's question, and the one on arrival |
 | `NuzlockeMod.Regions.cs` | Each region's run and belongings: what stays, what comes back, and fresh starts |
+| `NuzlockeMod.OneRegion.cs` | One region at a time: refusing trips to another, and telling Linked Regions who has a run for each region and hasn't won them all |
 | `NuzlockeMod.LaterRuns.cs` | Losing a run in another region: starting over, or flying back |
 | `NuzlockeMod.Rewards.cs` | The Champion's lines, badge, Trainer Card look and CHAMPIONS BALL |
 | `CardLooks.cs` | The Trainer Card's colours and designs |

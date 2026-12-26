@@ -15,6 +15,10 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
     private const string RunKey = "run";
     private const string AnswerVar = "VAR_RESULT";
 
+    // FireRed's are the same with _FRLG at the end
+    private static readonly string[] LinkRoomNames =
+        ["BATTLE_COLOSSEUM_2P", "BATTLE_COLOSSEUM_4P", "TRADE_CENTER", "RECORD_CORNER", "UNION_ROOM"];
+
     // Fallback constants from pokeemerald-expansion headers when omitted from the build's API descriptor.
     // include/constants/battle.h
     private const uint DefaultBattleTypeLink = 1u << 1;
@@ -80,8 +84,9 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
         public AnimatedDesignsRule AnimatedDesigns { get; } = animatedDesigns;
         public NuzlockeOptions DefaultOptions { get; } = defaultOptions;
         public ushort LevelCapVar { get; } = levelCapVar;
-        public IReadOnlyList<int> Hms { get; } = [.. Enumerable.Range(1, 8).Select(i => (int)game.Ids.Items[$"ITEM_HM0{i}"])];
         public ushort NoBagVar { get; } = noBagVar;
+        public IReadOnlySet<MapId> LinkRooms { get; } = LinkRoomNames.SelectMany(name => new[] { $"MAP_{name}", $"MAP_{name}_FRLG" })
+            .Where(name => game.Ids.Maps.TryGetValue(name, out _)).Select(name => game.Ids.Maps[name]).ToHashSet();
         public CrossingOptions Crossings { get; } = crossings;
 
         /// <summary>What the mod knows of each region, by <see cref="WonRegion"/>.</summary>

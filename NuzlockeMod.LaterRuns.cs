@@ -212,7 +212,7 @@ public sealed partial class NuzlockeMod
         var run = StartRunHere(state, kept);
         GoOnWithRun(context, state);
         loaded.Mod.Log.Info($"{PlayerName()} starts over in {here.Name}, run {run.Number} there.");
-        var spot = HomeSpotIn(here);
+        var spot = here.Beginning;
         loaded.Game.GameOver.ReturnToField(context, loaded.Game.Ids.Maps[spot.Map], spot.X, spot.Y);
     }
 

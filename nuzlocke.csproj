@@ -15,9 +15,11 @@
     <Using Include="ADMG101.ModApi" />
     <Using Include="ADMG101.ModApi.Guest" />
   </ItemGroup>
-  <!-- For compiling only: the game server provides these -->
+  <!-- For compiling only: the game server provides these. SdkFolder builds against an SDK you built yourself -->
   <ItemGroup>
-    <PackageReference Include="EmeraldExpansion.Sdk" Version="0.2.24" PrivateAssets="all" ExcludeAssets="runtime" />
-    <PackageReference Include="ADMG101.ModApi" Version="0.1.23" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="EmeraldExpansion.Sdk" Version="0.2.30" PrivateAssets="all" ExcludeAssets="runtime" Condition="'$(SdkFolder)' == ''" />
+    <PackageReference Include="ADMG101.Gen3" Version="0.2.3" PrivateAssets="all" ExcludeAssets="runtime" Condition="'$(SdkFolder)' != ''" />
+    <Reference Include="EmeraldExpansion.Sdk" HintPath="$(SdkFolder)/EmeraldExpansion.Sdk.dll" Private="false" Condition="'$(SdkFolder)' != ''" />
+    <PackageReference Include="ADMG101.ModApi" Version="0.1.38" PrivateAssets="all" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>

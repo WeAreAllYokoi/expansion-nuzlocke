@@ -24,8 +24,9 @@ public sealed partial class NuzlockeMod
     /// <param name="BadgeFlags">Its eight badges.</param>
     /// <param name="LevelCaps">The strongest Pokémon of each Gym Leader and of the Champion, in the order they're met.</param>
     /// <param name="CanStartOver">Whether the game can start it over.</param>
-    /// <param name="BoysHome">Where a fresh start wakes a boy, and where he returns to when no Captain flies there.</param>
+    /// <param name="BoysHome">Where a boy returns to when no Captain flies there.</param>
     /// <param name="GirlsHome">The same for a girl.</param>
+    /// <param name="Beginning">Where a fresh start begins, which is where a new game in that region does.</param>
     private sealed record RegionFacts(
         string Name,
         Region Region,
@@ -35,16 +36,19 @@ public sealed partial class NuzlockeMod
         IReadOnlyList<int> LevelCaps,
         bool CanStartOver,
         HomeSpot BoysHome,
-        HomeSpot GirlsHome)
+        HomeSpot GirlsHome,
+        HomeSpot Beginning)
     {
         public static IReadOnlyDictionary<string, RegionFacts> Read(ExpansionGame game)
         {
             uint Flag(string name) => (uint)game.Ids.Flags[name];
+            bool canStartOver = game.HasBelongings && game.Regions.CanRestart;
             var regions = new List<RegionFacts>
             {
                 new(WonRegion.Hoenn, Region.Hoenn, Flag("FLAG_ADVENTURE_STARTED"), Flag("FLAG_IS_CHAMPION"),
                     [.. Enumerable.Range(1, 8).Select(i => Flag($"FLAG_BADGE0{i}_GET"))], NuzlockeRules.HoennLevelCaps,
-                    CanStartOver: false, new HomeSpot("MAP_LITTLEROOT_TOWN", 5, 9), new HomeSpot("MAP_LITTLEROOT_TOWN", 14, 9)),
+                    canStartOver, new HomeSpot("MAP_LITTLEROOT_TOWN", 5, 9), new HomeSpot("MAP_LITTLEROOT_TOWN", 14, 9),
+                    new HomeSpot("MAP_INSIDE_OF_TRUCK", 2, 2)),
             };
 
             // Kanto's own FLAG_IS_CHAMPION says its Network Machine is linked, so its win is the game-clear flag. Professor
@@ -55,7 +59,7 @@ public sealed partial class NuzlockeMod
             {
                 var home = new HomeSpot("MAP_PALLET_TOWN_PLAYERS_HOUSE_2F", 6, 6);
                 regions.Add(new(WonRegion.Kanto, Region.Kanto, balls, clear, badges, NuzlockeRules.KantoLevelCaps,
-                    game.HasBelongings && game.Regions.CanRestart, home, home));
+                    canStartOver, home, home, home));
             }
 
             return regions.ToDictionary(r => r.Name, StringComparer.Ordinal);
@@ -76,6 +80,12 @@ public sealed partial class NuzlockeMod
 
     private RegionFacts? RegionOf(GuestContext context, MapId map)
     {
+        // The game counts link rooms as Hoenn's, wherever the player goes in from
+        if (Loaded.LinkRooms.Contains(map))
+        {
+            return null;
+        }
+
         var region = Loaded.Game.Regions.RegionOf(context, map);
         return Loaded.Regions.Values.FirstOrDefault(r => r.Region == region);
     }
@@ -160,11 +170,9 @@ public sealed partial class NuzlockeMod
         var loaded = Loaded;
         var belongings = loaded.Game.Belongings;
 
-        // A lost run's Pokémon and items are gone, with the key items found since the other region's set was put aside. A region
-        // that can't start over gives its key items and HMs only once, and its story needs them, so those stay.
-        int[] keptHms = lost && !from.CanStartOver ? [.. HmsInBag(context)] : [];
+        // A lost run's Pokémon and items are gone, with the key items found since the other region's set was put aside
         var left = lost
-            ? belongings.Clear(context, from.CanStartOver && HasSet(context, to) ? to.Region : Region.None)
+            ? belongings.Clear(context, HasSet(context, to) ? to.Region : Region.None)
             : belongings.SetAside(context, from.Region);
         if (left != BelongingsResult.Done)
         {
@@ -175,11 +183,9 @@ public sealed partial class NuzlockeMod
         if (outcome == CrossingOutcome.TakeBack)
         {
             Require(belongings.TakeBack(context, to.Region), $"giving back what was left in {to.Name}");
-            GiveHms(context, keptHms);
             return true;
         }
 
-        // HMs are kept only after losing Hoenn, which means Kanto is won, and a won region never starts fresh
         var restarted = loaded.Game.Regions.Restart(context, to.Region);
         if (restarted == RegionInitResult.Initialized)
         {
@@ -193,20 +199,6 @@ public sealed partial class NuzlockeMod
 
         loaded.Mod.Log.Error($"{to.Name} couldn't start over for {PlayerName()} ({restarted}), so nothing stays behind.");
         return false;
-    }
-
-    private IEnumerable<int> HmsInBag(GuestContext context) =>
-        Loaded.Hms.Where(hm => Loaded.Game.Functions.Call(context, "CheckBagHasItem", (uint)hm, 1) != 0);
-
-    private void GiveHms(GuestContext context, int[] hms)
-    {
-        foreach (int hm in hms.Except(HmsInBag(context)).ToArray())
-        {
-            if (Loaded.Game.Functions.Call(context, "AddBagItem", (uint)hm, 1) == 0)
-            {
-                Loaded.Mod.Log.Error($"{PlayerName()}'s bag had no room for item {hm}, an HM they had before losing their run.");
-            }
-        }
     }
 
     private RegionRun StartRunHere(GameState state, bool keptBelongings)
@@ -243,8 +235,8 @@ public sealed partial class NuzlockeMod
     private bool HasRunPerRegion(GameState state) =>
         state.Record.IsNuzlocke && (!Loaded.Crossings.OneRunEverywhere || Loaded.Game.SaveData.Get(RegionKey) is not null);
 
-    /// <summary>For a new game: no region's run but the first, which every new game starts in Hoenn.</summary>
-    private void ResetCrossings(GameState state)
+    /// <summary>For a new game: no region's run but the first, in the region the game begins in, which another mod can change.</summary>
+    private void ResetCrossings(GuestContext context, GameState state)
     {
         var data = Loaded.Game.SaveData;
         foreach (string region in Loaded.Regions.Keys)
@@ -254,7 +246,7 @@ public sealed partial class NuzlockeMod
 
         data.Remove(RegionKey);
         data.Remove(LeftFromKey);
-        state.Region = WonRegion.Hoenn;
+        state.Region = RegionOf(context, Loaded.Game.Location.Map)?.Name ?? WonRegion.Hoenn;
         state.CrossingQueued = false;
         SetRunNumberInSave(state.Region, 1);
     }
