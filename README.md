@@ -40,8 +40,9 @@ It runs on our numbered builds of Emerald Expansion, build 48 now, and not on a 
   in that area block throwing Poké Balls (Safari Zone balls are not refused).
 - **Whiteout ends the run.** If every non-egg Pokémon in the party has 0 HP, the run is marked lost, the character is
   closed on the server, and the game over screen is shown. A run in another region ends differently, as
-  [below](#runs-in-another-region). In a battle beside a partner, the player may have picked only some of their Pokémon.
-  If those faint and the partner wins, the run goes on with the rest. If the partner loses too, the run ends.
+  [below](#runs-in-another-region). In a battle beside a partner, a Sky Battle, or one where the player brings some
+  Pokémon and picks from them, only part of the party may take part. If those faint and the battle is still won, the run
+  goes on with the rest. If it's lost, the run ends.
 - **Trades and Champion.** A player in a run can't trade until they become Champion, unless the server owner allows it.
   Becoming Champion completes the run, opens trading, and either ends or keeps the rules depending on the server's
   settings.
@@ -112,6 +113,31 @@ With the default setting, `after winning more than one region`, a player can cho
 Covered battles are wild and trainer battles, excluding link battles, Battle Frontier, Trainer Hill, Secret Base, the
 first battle, the catching tutorial, and recorded battles.
 
+If the rules continue after becoming Champion, losing the whole party ends nothing. Instead, one Pokémon from the PC
+joins the player, or one from a Day Care if the PC has none. If they have none there either, the last to faint stays.
+
+## For other mods
+
+A mod can use two keys, each a `Func<GuestContext, bool>`. Neither mod needs the other to be installed.
+
+- **`nuzlocke:spares-battle`:** provide it, and return `true` as a story battle of yours starts. Nuzlocke then leaves that
+  battle alone: Pokémon that faint aren't lost, the run can't end, and any catch is allowed and doesn't use up the area.
+  It asks once, when the battle starts. Level caps and the options for items and battle style still apply. Fainted Pokémon
+  stay at 0 HP, so heal the party afterwards if they shouldn't count as fainted in the next battle. If two mods provide
+  this key, Nuzlocke asks only the one that comes first in the mod order.
+- **`nuzlocke:rewards-playing`:** read it to wait for the Champion's rewards. It's `true` from the win until the last
+  message at home has closed. Check it when the player can walk, and again later while it's `true`.
+
+```csharp
+private static readonly ModKey SparesBattle = ModKey.Of("nuzlocke", "spares-battle");
+private static readonly ModKey RewardsPlaying = ModKey.Of("nuzlocke", "rewards-playing");
+
+mod.Provide<Func<GuestContext, bool>>(SparesBattle, _ => _isStoryBattle);
+
+bool mustWait = mod.Providers.TryGetKeyed<Func<GuestContext, bool>>(RewardsPlaying, out var isPlaying, out _)
+    && isPlaying(context);
+```
+
 ## Options
 
 Each run saves the options that were active when it started, so changing settings later does not alter runs already
@@ -165,7 +191,7 @@ dotnet build -c Release
 ```
 
 To package the mod, put `mod.json`, `bin\Release\net10.0\nuzlocke.dll`, and `texts.json` at the root of a zip (for
-example `nuzlocke-1.4.0.zip`).
+example `nuzlocke-1.5.0.zip`).
 
 Put the zip in the `mods` folder of the game server's folder, and start the server again. That folder is there if the
 server was set up with `--new-server`. For a server started with `--listen` and no folder of its own, put the zip in the
@@ -195,6 +221,7 @@ character's run belongs to the cluster.
 | `NuzlockeMod.Crossings.cs` | The ways into another region: the Captain's question, and the one on arrival |
 | `NuzlockeMod.Regions.cs` | Each region's run and belongings: what stays, what comes back, and fresh starts |
 | `NuzlockeMod.OneRegion.cs` | One region at a time: refusing trips to another or to a bonus region, and telling Linked Regions who has a run for each region and hasn't won them all |
+| `NuzlockeMod.OtherMods.cs` | The two keys other mods can use: `nuzlocke:spares-battle` and `nuzlocke:rewards-playing` |
 | `NuzlockeMod.LaterRuns.cs` | Losing a run in another region: starting over, or flying back |
 | `NuzlockeMod.Rewards.cs` | The Champion's lines, badge, Trainer Card look and CHAMPIONS BALL |
 | `CardLooks.cs` | The Trainer Card's colours and designs |

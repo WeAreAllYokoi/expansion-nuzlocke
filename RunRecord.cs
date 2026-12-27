@@ -205,6 +205,25 @@ public sealed class RunRecord
     public bool IsDead(uint personality, uint originalTrainerId) => Runs.Values.Any(run =>
         run.Dead.Any(d => d.Personality == personality && d.OriginalTrainerId == originalTrainerId));
 
+    /// <summary>
+    /// Forgets the death of whichever of these Pokémon died last, in <paramref name="region"/>'s run if any of them died there, and
+    /// returns it, or null when none of them had died.
+    /// </summary>
+    public DeadPokemon? SpareLastToFaint(string region, IReadOnlyCollection<(uint Personality, uint OtId)> party)
+    {
+        var spared = Runs.OrderBy(r => r.Key == region).SelectMany(r => r.Value.Dead)
+            .LastOrDefault(d => party.Contains((d.Personality, d.OriginalTrainerId)));
+        if (spared is not null)
+        {
+            foreach (var run in Runs.Values)
+            {
+                run.Dead.RemoveAll(d => d.Personality == spared.Personality && d.OriginalTrainerId == spared.OriginalTrainerId);
+            }
+        }
+
+        return spared;
+    }
+
     public byte[] ToJson() => JsonSerializer.SerializeToUtf8Bytes(this, JsonOptions);
 
     public static RunRecord FromJson(byte[]? bytes)

@@ -10,11 +10,12 @@ public sealed partial class NuzlockeMod
         var loaded = Loaded;
         var state = Current;
         state.InCoveredBattle = false;
-        state.InCoveredWildBattle = false;
+        state.InWildBattleWithRules = false;
         state.PendingWildSpeciesOrLine = 0;
-        state.PendingLostNotices.Clear();
+        state.PendingNotices.Clear();
         state.PostBattleScriptQueued = false;
         state.ChampionScriptQueued = false;
+        state.ChampionScriptRunning = false;
         state.PendingChampionSteps.Clear();
         loaded.Game.SaveData.Remove(BallsGivenKey);
         ResetCrossings(e.Guest, state);
@@ -52,9 +53,10 @@ public sealed partial class NuzlockeMod
     private void OnSaveLoaded(GameEventContext e)
     {
         var state = Current;
-        state.PendingLostNotices.Clear();
+        state.PendingNotices.Clear();
         state.PostBattleScriptQueued = false;
         state.ChampionScriptQueued = false;
+        state.ChampionScriptRunning = false;
         SyncLoadedSave(e.Guest);
     }
 
@@ -69,7 +71,7 @@ public sealed partial class NuzlockeMod
         var loaded = Loaded;
         var state = Current;
         state.InCoveredBattle = false;
-        state.InCoveredWildBattle = false;
+        state.InWildBattleWithRules = false;
         state.PendingWildSpeciesOrLine = 0;
         state.PendingNewGameSave = false;
         state.Record = LoadRecord();
@@ -108,7 +110,7 @@ public sealed partial class NuzlockeMod
             return false;
         }
 
-        state.PendingLostNotices.Clear();
+        state.PendingNotices.Clear();
         state.PostBattleScriptQueued = false;
         if (isLater)
         {
@@ -131,13 +133,13 @@ public sealed partial class NuzlockeMod
         var loaded = Loaded;
         if (state.ActiveRun is null)
         {
-            state.PendingLostNotices.Clear();
+            state.PendingNotices.Clear();
             state.PostBattleScriptQueued = false;
             ResetRulesToNormal(context);
             return;
         }
 
-        bool removedAny = RemoveDeadFromParty(context, state);
+        bool removedAny = TakeDeadOut(context, state);
         ApplyRules(context, state);
 
         // Only a death ends a run: a party without a healthy Pokémon and nobody just removed is still theirs to heal
@@ -145,7 +147,7 @@ public sealed partial class NuzlockeMod
         {
             run.State = RunState.Lost;
             SaveRecord(state);
-            state.PendingLostNotices.Clear();
+            state.PendingNotices.Clear();
             loaded.Mod.Log.Info($"{PlayerName()}'s Nuzlocke run in {state.Region} ended: every Pokémon in the party had died.");
             if (state.Record.IsLaterRun(state.Region))
             {
@@ -156,7 +158,7 @@ public sealed partial class NuzlockeMod
             CloseCharacter("Every Pokémon in the party had died");
             QueueGameOver(state);
         }
-        else if (state.PendingLostNotices.Count > 0 && !state.PostBattleScriptQueued)
+        else if (state.PendingNotices.Count > 0 && !state.PostBattleScriptQueued)
         {
             state.PostBattleScriptQueued = true;
             loaded.Game.Scripts.RunAtFieldBoundary("nuzlocke-post-battle");

@@ -124,14 +124,20 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
         public bool PendingNewGameChoice;
         public bool PendingNewGameSave;
         public bool InCoveredBattle;
-        public bool InCoveredWildBattle;
+        public bool InWildBattleWithRules;
 
-        /// <summary>The computer fights beside the player, who may have only part of the party in the battle.</summary>
-        public bool HasPartner;
+        /// <summary>
+        /// The player may have only part of the party in the battle: beside a partner, in a Sky Battle, or when they bring some
+        /// and pick some.
+        /// </summary>
+        public bool IsPartyPicked;
         public int PendingWildSpeciesOrLine;
-        public readonly Queue<LostMonNotice> PendingLostNotices = new();
+        public readonly Queue<PartyNotice> PendingNotices = new();
         public bool PostBattleScriptQueued;
         public bool ChampionScriptQueued;
+
+        /// <summary>From when the rewards' script is queued until its last message has closed.</summary>
+        public bool ChampionScriptRunning;
         public readonly Queue<ChampionStepText> PendingChampionSteps = new();
 
         /// <summary>The tile the player last left through a warp or a map's edge.</summary>
@@ -145,7 +151,19 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
         public BelongingsResult? LastJoin;
     }
 
-    private sealed record LostMonNotice(string Nickname, int HeldItem, bool WentToPc);
+    /// <summary>What a message tells the player about one Pokémon. The numbers are what the script compares.</summary>
+    private enum PartyNoticeKind
+    {
+        Done,
+        Gone,
+        GoneItemToBag,
+        GoneItemToPc,
+        LeavesPc,
+        LeavesDayCare,
+        Stays,
+    }
+
+    private sealed record PartyNotice(string Nickname, PartyNoticeKind Kind, int HeldItem = 0);
 
     private GameState Current
     {
@@ -200,6 +218,7 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
             RegisterIntroQuestion(game);
         }
         DefineScripts(game);
+        ShareWithOtherMods(mod);
         SetUpCrossings(game);
         SetUpTrainerCard(game, ReadCardBadges(mod.Settings));
         DefineChampionScript(game, AddChampionsBall(mod, game, texts.ChampionsBall));

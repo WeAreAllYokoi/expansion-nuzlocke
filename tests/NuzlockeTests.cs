@@ -7,6 +7,36 @@ namespace EmeraldExpansion.Mods.Nuzlocke.Tests;
 public sealed class NuzlockeTests
 {
     [Fact]
+    public void TheLastToFaintInThisRegionIsSpared()
+    {
+        var record = new RunRecord
+        {
+            Runs = new(StringComparer.Ordinal)
+            {
+                [WonRegion.Hoenn] = new RegionRun { State = RunState.Won, Dead = [Died(1), Died(2), Died(3)] },
+                [WonRegion.Kanto] = new RegionRun { Dead = [Died(4), Died(2)] },
+            },
+        };
+
+        var spared = record.SpareLastToFaint(WonRegion.Hoenn, [(1u, 9u), (2u, 9u), (4u, 9u)]);
+
+        Assert.Equal(2u, spared?.Personality);
+        Assert.False(record.IsDead(2, 9));
+        Assert.True(record.IsDead(1, 9) && record.IsDead(3, 9) && record.IsDead(4, 9));
+    }
+
+    [Fact]
+    public void NobodyIsSparedWhenNoneOfThemDied()
+    {
+        var record = new RunRecord { Runs = new(StringComparer.Ordinal) { [WonRegion.Hoenn] = new RegionRun { Dead = [Died(1)] } } };
+
+        Assert.Null(record.SpareLastToFaint(WonRegion.Hoenn, [(1u, 8u), (5u, 9u)]));
+        Assert.True(record.IsDead(1, 9));
+    }
+
+    private static DeadPokemon Died(uint personality) => new(personality, 9, 129, "MAGIKARP", "ROUTE 103");
+
+    [Fact]
     public void RunRecordRoundTripsThroughJson()
     {
         var run = new RegionRun
@@ -253,8 +283,8 @@ public sealed class NuzlockeTests
     [InlineData(true, true, true, true)] // and lost too
     [InlineData(false, true, true, false)] // lost with Pokémon standing, which the rules let live
     [InlineData(false, false, false, false)]
-    public void ABattleBesideAPartnerEndsTheRunOnlyWhenItIsLost(bool isPartyWiped, bool hasPartner, bool isBattleLost, bool ends) =>
-        Assert.Equal(ends, NuzlockeRules.EndsRun(isPartyWiped, hasPartner, isBattleLost));
+    public void ABattleWithAPickedPartyEndsTheRunOnlyWhenItIsLost(bool isPartyWiped, bool isPartyPicked, bool isBattleLost, bool ends) =>
+        Assert.Equal(ends, NuzlockeRules.EndsRun(isPartyWiped, isPartyPicked, isBattleLost));
 
     [Fact]
     public void HasNonEggPokemonDetectsEmptyOrEggOnlyParty()

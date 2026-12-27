@@ -26,7 +26,10 @@
     "refuseCatch": "Cannot throw a ball!\\nYour chance in this area is gone!",
     "goneForGood": "{STR_VAR_1} is gone for good.",
     "itemToBag": "Received the {STR_VAR_2}\\nfrom {STR_VAR_1}.",
-    "itemToPc": "The BAG is full, so the {STR_VAR_2}\\nwent to the PC."
+    "itemToPc": "The BAG is full, so the {STR_VAR_2}\\nwent to the PC.",
+    "leavesPc": "{STR_VAR_1} leaves the PC\\nand joins your party.",
+    "leavesDayCare": "{STR_VAR_1} leaves the DAY CARE\\nand joins your party.",
+    "stays": "{STR_VAR_1} fainted, but it's\\nyour last POKéMON, so it stays."
   },
   "gameOver": {
     "pages": [

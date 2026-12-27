@@ -39,7 +39,10 @@ internal sealed record DuringRunTexts(
     string RefuseCatch,
     string GoneForGood,
     string ItemToBag,
-    string ItemToPc);
+    string ItemToPc,
+    string LeavesPc,
+    string LeavesDayCare,
+    string Stays);
 
 internal sealed record GameOverTexts(
     IReadOnlyList<string> Pages,

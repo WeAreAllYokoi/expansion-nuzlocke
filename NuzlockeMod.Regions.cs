@@ -131,7 +131,7 @@ public sealed partial class NuzlockeMod
         {
             // The team stays behind, so the first Pokémon in the PC, or else in a Day Care, takes its place
             LeaveLostTeam(context, state);
-            loaded.Game.RunAtFieldBoundary(TakeOneAlong);
+            loaded.Game.RunAtFieldBoundary(context => TakeOneAlong(context));
         }
 
         state.Region = to.Name;

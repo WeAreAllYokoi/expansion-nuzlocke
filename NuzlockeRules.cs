@@ -107,10 +107,10 @@ public static class NuzlockeRules
     }
 
     /// <summary>
-    /// Whether a battle ends the run. With a partner, the player may have picked only some of the party for it, so losing those
-    /// isn't losing everything while the partner can still win.
+    /// Whether a battle ends the run. The player may have only some of the party in it, so losing those isn't losing everything
+    /// while the battle can still be won, as it can beside a partner.
     /// </summary>
-    public static bool EndsRun(bool isPartyWiped, bool hasPartner, bool isBattleLost) => isPartyWiped && (!hasPartner || isBattleLost);
+    public static bool EndsRun(bool isPartyWiped, bool isPartyPicked, bool isBattleLost) => isPartyWiped && (!isPartyPicked || isBattleLost);
 
     public static bool IsWiped(IReadOnlyList<(bool HasSpecies, bool IsEgg, int Hp)> party)
     {

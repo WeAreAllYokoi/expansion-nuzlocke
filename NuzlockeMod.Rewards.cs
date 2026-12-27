@@ -132,6 +132,8 @@ public sealed partial class NuzlockeMod
             call.SetVar(AnswerVar, (uint)step.Step);
         });
 
+        var done = game.Scripts.Native("nuzlocke-champion-done", _ => Current.ChampionScriptRunning = false);
+
         // 1 when everything the player left in the regions they won is back, 0 when some of it still waits for room
         var joined = game.Scripts.Native("nuzlocke-join-belongings", call => call.SetVar(AnswerVar, JoinBelongings(call.Context, Current) ? 1u : 0u));
 
@@ -168,6 +170,7 @@ public sealed partial class NuzlockeMod
                 .MsgBox(loaded.Texts.DuringRun.ItemToPc, MessageBox.Default)
                 .Goto(s.Label("loop"))
                 .Mark(s.Label("done"))
+                .CallNative(done)
                 .ReleaseAll()
                 .End();
         });
@@ -319,6 +322,7 @@ public sealed partial class NuzlockeMod
         if (steps.Count > 0 && !state.ChampionScriptQueued)
         {
             state.ChampionScriptQueued = true;
+            state.ChampionScriptRunning = true;
             Loaded.Game.Scripts.RunAtFieldBoundary(ChampionScript);
         }
     }

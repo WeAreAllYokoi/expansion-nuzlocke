@@ -69,36 +69,46 @@ public sealed partial class NuzlockeMod
         var nextLost = game.Scripts.Native("nuzlocke-next-lost", call =>
         {
             var state = Current;
-            if (!state.PendingLostNotices.TryDequeue(out var notice))
+            if (!state.PendingNotices.TryDequeue(out var notice))
             {
                 state.PostBattleScriptQueued = false;
-                call.SetVar(AnswerVar, 0u);
+                call.SetVar(AnswerVar, (uint)PartyNoticeKind.Done);
                 return;
             }
 
             call.Context.WriteBytes(loaded.StringVar1, game.Scripts.Encoding.EncodeText(notice.Nickname));
-            if (notice.HeldItem == 0)
+            if (notice.HeldItem != 0)
             {
-                call.SetVar(AnswerVar, 1u);
-                return;
+                game.Functions.Call(call.Context, "CopyItemName", (uint)notice.HeldItem, loaded.StringVar2);
             }
 
-            game.Functions.Call(call.Context, "CopyItemName", (uint)notice.HeldItem, loaded.StringVar2);
-            call.SetVar(AnswerVar, notice.WentToPc ? 3u : 2u);
+            call.SetVar(AnswerVar, (uint)notice.Kind);
         });
 
         game.Scripts.Define("nuzlocke-post-battle", s => s
             .LockAll()
             .Mark(s.Label("loop"))
             .CallNative(nextLost)
-            .GotoIf(AnswerVar, Comparison.Equal, 0, s.Label("done"))
+            .GotoIf(AnswerVar, Comparison.Equal, (int)PartyNoticeKind.Done, s.Label("done"))
+            .GotoIf(AnswerVar, Comparison.Equal, (int)PartyNoticeKind.LeavesPc, s.Label("leaves-pc"))
+            .GotoIf(AnswerVar, Comparison.Equal, (int)PartyNoticeKind.LeavesDayCare, s.Label("leaves-day-care"))
+            .GotoIf(AnswerVar, Comparison.Equal, (int)PartyNoticeKind.Stays, s.Label("stays"))
             .MsgBox(loaded.Texts.DuringRun.GoneForGood, MessageBox.Default)
-            .GotoIf(AnswerVar, Comparison.Equal, 1, s.Label("loop"))
-            .GotoIf(AnswerVar, Comparison.Equal, 3, s.Label("pc"))
+            .GotoIf(AnswerVar, Comparison.Equal, (int)PartyNoticeKind.Gone, s.Label("loop"))
+            .GotoIf(AnswerVar, Comparison.Equal, (int)PartyNoticeKind.GoneItemToPc, s.Label("pc"))
             .MsgBox(loaded.Texts.DuringRun.ItemToBag, MessageBox.Default)
             .Goto(s.Label("loop"))
             .Mark(s.Label("pc"))
             .MsgBox(loaded.Texts.DuringRun.ItemToPc, MessageBox.Default)
+            .Goto(s.Label("loop"))
+            .Mark(s.Label("leaves-pc"))
+            .MsgBox(loaded.Texts.DuringRun.LeavesPc, MessageBox.Default)
+            .Goto(s.Label("loop"))
+            .Mark(s.Label("leaves-day-care"))
+            .MsgBox(loaded.Texts.DuringRun.LeavesDayCare, MessageBox.Default)
+            .Goto(s.Label("loop"))
+            .Mark(s.Label("stays"))
+            .MsgBox(loaded.Texts.DuringRun.Stays, MessageBox.Default)
             .Goto(s.Label("loop"))
             .Mark(s.Label("done"))
             .ReleaseAll()

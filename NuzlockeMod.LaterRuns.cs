@@ -115,10 +115,20 @@ public sealed partial class NuzlockeMod
     private bool IsAnyoneLeftOut(GuestContext context)
     {
         var game = Loaded.Game;
+        if (IsPartyPickedByGame(context))
+        {
+            // These don't use that order, so the ones left out are those in the party before the battle that aren't in it now
+            var inBattle = PartyMons().Select(mon => (mon.Personality, mon.OtId)).ToHashSet();
+            return Enumerable.Range(0, MaxPartySize).Select(SavedMon).Any(mon => IsAlive(mon)
+                && !inBattle.Contains((Guest.Memory.Read32(mon + (uint)Loaded.MonPersonalityOffset), Guest.Memory.Read32(mon + (uint)Loaded.MonOtIdOffset))));
+        }
+
         uint order = game.Symbols.Address("gSelectedOrderFromParty");
         var picked = Enumerable.Range(0, MaxPartySize).Select(i => (int)Guest.Memory.Read8(order + (uint)i)).Where(slot => slot != 0).ToHashSet();
-        return Current.HasPartner && picked.Count > 0 && Enumerable.Range(1, MaxPartySize).Any(slot => !picked.Contains(slot)
-            && (game.Functions.Call(context, "IsMonValidAndAliveForBattle", game.Functions.Call(context, "GetSavedPlayerPartyMon", (uint)slot - 1).Value).Value & 0xFF) != 0);
+        return Current.IsPartyPicked && picked.Count > 0 && Enumerable.Range(1, MaxPartySize).Any(slot => !picked.Contains(slot) && IsAlive(SavedMon(slot - 1)));
+
+        uint SavedMon(int slot) => game.Functions.Call(context, "GetSavedPlayerPartyMon", (uint)slot).Value;
+        bool IsAlive(uint mon) => (game.Functions.Call(context, "IsMonValidAndAliveForBattle", mon).Value & 0xFF) != 0;
     }
 
     private (int Box, int Position)? FirstInPc(GameState state)
@@ -129,7 +139,7 @@ public sealed partial class NuzlockeMod
             for (int position = 0; position < storage.PositionsPerBox; position++)
             {
                 // A reset can bring back a Pokémon that died after the save
-                if (storage.Read(box, position) is { IsEgg: false, IsBadEgg: false } mon && !state.Record.IsDead(mon.Personality, mon.OtId))
+                if (storage.Read(box, position) is { IsEgg: false, IsBadEgg: false, ChecksumValid: true } mon && !state.Record.IsDead(mon.Personality, mon.OtId))
                 {
                     return (box, position);
                 }
@@ -159,21 +169,30 @@ public sealed partial class NuzlockeMod
         return IsAlive(kanto) ? ("TakePokemonFromRoute5Daycare", (ushort)0) : null;
     }
 
-    private void TakeOneAlong(GuestContext context)
+    /// <summary>Adds the first Pokémon in the PC, or else in a Day Care, to a party with none but eggs. Null when nobody joined.</summary>
+    private PartyNotice? TakeOneAlong(GuestContext context)
     {
         if (HasNonEggPartyMon())
         {
-            return;
+            return null;
         }
 
         var game = Loaded.Game;
         var state = SyncedState();
-        if (FirstInPc(state) is { } first)
+        if (game.Party.Count < MaxPartySize && FirstInPc(state) is { } first)
         {
-            var result = game.Storage.Withdraw(context, first.Box, first.Position);
-            Loaded.Mod.Log.Info($"{PlayerName()}'s party was empty, so a Pokémon from box {first.Box + 1} joins it: {result}.");
+            // Storage.Withdraw only works while the player can walk, and this also runs as a battle ends
+            uint result = game.Functions.Call(context, "ADMG_StorageWithdraw", (uint)first.Box, (uint)first.Position).Value;
+            if (result != (uint)StorageResult.Done)
+            {
+                throw new InvalidOperationException($"The game refused to take a Pokémon out of box {first.Box + 1}: {(StorageResult)result}.");
+            }
+
+            Loaded.Mod.Log.Info($"{PlayerName()}'s party was empty, so a Pokémon from box {first.Box + 1} joins it.");
+            return Joined(PartyNoticeKind.LeavesPc);
         }
-        else if (FirstInDayCare(state) is { } kept && game.Party.Count < MaxPartySize)
+
+        if (game.Party.Count < MaxPartySize && FirstInDayCare(state) is { } kept)
         {
             // The Day Care on Route 117 is stuck if a parent leaves while an egg waits, so the egg comes too if both fit
             if (kept.Take == TakeFromRoute117 && game.Flags.Get(context, (uint)game.Ids.Flags["FLAG_PENDING_DAYCARE_EGG"]))
@@ -181,12 +200,37 @@ public sealed partial class NuzlockeMod
                 game.Functions.Call(context, game.Party.Count < MaxPartySize - 1 ? "GiveEggFromDaycare" : "RejectEggFromDayCare");
             }
 
-            // The game puts it in the party's last slot and closes the gaps
-            Guest.Memory.Poke<ushort>(game.Symbols.Address("gSpecialVar_0x8004")) = kept.Slot;
+            // The game puts it in the party's last slot and closes the gaps. A trainer's script can still be using the variable
+            uint argument = game.Symbols.Address("gSpecialVar_0x8004");
+            ushort before = Guest.Memory.Read16(argument);
+            Guest.Memory.Poke<ushort>(argument) = kept.Slot;
             game.Functions.Call(context, kept.Take);
-            game.Functions.Call(context, "HealPokemon", game.Party.AddressOf(game.Party.Count - 1));
+            Guest.Memory.Poke<ushort>(argument) = before;
             Loaded.Mod.Log.Info($"{PlayerName()}'s party was empty, so a Pokémon from a Day Care joins it.");
+            return Joined(PartyNoticeKind.LeavesDayCare);
         }
+
+        return null;
+
+        PartyNotice? Joined(PartyNoticeKind kind)
+        {
+            int slot = HealFirst(context);
+            return slot < 0 ? null : new PartyNotice(game.Party.Read(slot).Nickname, kind);
+        }
+    }
+
+    // The first Pokémon that isn't an egg may have fainted, and there may be no nurse on the way. Returns its slot, or -1 when
+    // there are only eggs
+    private int HealFirst(GuestContext context)
+    {
+        var game = Loaded.Game;
+        int slot = Enumerable.Range(0, game.Party.Count).FirstOrDefault(i => game.Party.Read(i) is { HasSpecies: true, IsEgg: false }, -1);
+        if (slot >= 0)
+        {
+            game.Functions.Call(context, "HealPokemon", game.Party.AddressOf(slot));
+        }
+
+        return slot;
     }
 
     private TravelTrip? TripHome(GuestContext context, GameState state, RegionFacts home)
@@ -227,7 +271,7 @@ public sealed partial class NuzlockeMod
     private void LeaveLostTeam(GuestContext context, GameState state)
     {
         RemoveDeadFromParty(context, state);
-        state.PendingLostNotices.Clear();
+        state.PendingNotices.Clear();
         var game = Loaded.Game;
         for (int i = 0; i < game.Party.Count; i++)
         {

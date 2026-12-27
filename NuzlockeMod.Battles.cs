@@ -11,7 +11,7 @@ public sealed partial class NuzlockeMod
         var state = Current;
         EnsureRecordLoaded(state);
         state.InCoveredBattle = false;
-        state.InCoveredWildBattle = false;
+        state.InWildBattleWithRules = false;
         state.PendingWildSpeciesOrLine = 0;
 
         if (state.ActiveRun is not { } run || !RulesStarted(e.Guest, state))
@@ -31,8 +31,15 @@ public sealed partial class NuzlockeMod
             return;
         }
 
+        // The option for items holds in a spared battle too
+        state.InWildBattleWithRules = battle.Kind == BattleKind.Wild;
+        if (IsBattleSpared(e.Guest))
+        {
+            return;
+        }
+
         state.InCoveredBattle = true;
-        state.HasPartner = (battle.TypeFlags & loaded.PartnerBattle) != 0;
+        state.IsPartyPicked = (battle.TypeFlags & loaded.PartnerBattle) != 0 || IsPartyPickedByGame(e.Guest);
         state.HealthyAtStart = [.. PartyMons().Where(m => m.Hp > 0).Select(m => (m.Personality, m.OtId))];
         _characters?.KeepLoaded(TimeSpan.FromMinutes(30));
         ApplyRules(e.Guest, state);
@@ -48,7 +55,6 @@ public sealed partial class NuzlockeMod
             return;
         }
 
-        state.InCoveredWildBattle = true;
         string areaKey = AreaKey(run, battle);
         int speciesOrLine = SpeciesOrLine(e.Guest, run, enemy.Species);
         state.PendingWildSpeciesOrLine = speciesOrLine;
@@ -91,7 +97,7 @@ public sealed partial class NuzlockeMod
         var mon = loaded.Game.Party.Read(e.Slot);
         string area = CurrentAreaName(e.Battle);
         RecordDeath(state, run, mon, area);
-        if (run.State == RunState.Active && NuzlockeRules.EndsRun(IsPartyWiped(), state.HasPartner, isBattleLost: false))
+        if (run.State == RunState.Active && NuzlockeRules.EndsRun(IsPartyWiped(), state.IsPartyPicked, isBattleLost: false))
         {
             // One move can take two at once: the first to be reported ends the run, so the other is recorded here
             foreach (var other in PartyMons().Where(m => m.Hp == 0 && state.HealthyAtStart.Contains((m.Personality, m.OtId))).ToArray())
@@ -107,8 +113,8 @@ public sealed partial class NuzlockeMod
     private void OnBattleLost(GuestContext context)
     {
         var state = Current;
-        if (state is { InCoveredBattle: true, HasPartner: true, Run: { State: RunState.Active, Dead: [.., var last] } run }
-            && NuzlockeRules.EndsRun(IsPartyWiped(), hasPartner: true, isBattleLost: true))
+        if (state is { InCoveredBattle: true, IsPartyPicked: true, Run: { State: RunState.Active, Dead: [.., var last] } run }
+            && NuzlockeRules.EndsRun(IsPartyWiped(), isPartyPicked: true, isBattleLost: true))
         {
             EndRun(context, state, run, last.Area);
         }
@@ -150,13 +156,13 @@ public sealed partial class NuzlockeMod
     {
         var loaded = Loaded;
         var state = Current;
+        state.InWildBattleWithRules = false;
         if (!state.InCoveredBattle)
         {
             return;
         }
 
         state.InCoveredBattle = false;
-        state.InCoveredWildBattle = false;
         int wildSpeciesOrLine = state.PendingWildSpeciesOrLine;
         state.PendingWildSpeciesOrLine = 0;
         _characters?.StopKeepingLoaded();
@@ -181,17 +187,26 @@ public sealed partial class NuzlockeMod
             SaveRecord(state);
         }
 
-        // The game gives back the rest of the party by slot after a battle beside a partner, so a slot can't be emptied before that
-        if (state.HasPartner)
+        // The game gives back the rest of the party by slot after these battles, so a slot can't be emptied before that
+        if (state.IsPartyPicked)
         {
             loaded.Game.RunAtFieldBoundary(context => GoOnWithRun(context, Current));
             return;
         }
 
-        if (RemoveDeadFromParty(e.Guest, state))
+        if (TakeDeadOut(e.Guest, state))
         {
             loaded.Game.Scripts.RunAtFieldBoundary("nuzlocke-post-battle");
         }
+    }
+
+    // In a Sky Battle, or when the player brings some and picks some. Builds before 48 don't have the second option
+    private bool IsPartyPickedByGame(GuestContext context)
+    {
+        return IsOn("B_FLAG_SKY_BATTLE") || IsOn("B_FLAG_BXPY");
+
+        bool IsOn(string option) => Loaded.Game.Layout.Descriptor.TryGetNamedValue($"ADMG_BINDING_{option}", out _)
+            && Loaded.Game.Config.Current(context, option) is not 0 and var flag && Loaded.Game.Flags.Get(context, flag);
     }
 
     private void OnFlagChanged(FlagChangedContext e)
@@ -239,12 +254,12 @@ public sealed partial class NuzlockeMod
 
         var loaded = Loaded;
         var state = Current;
-        if (!state.InCoveredBattle || state.ActiveRun is not { } run)
+        if (state.ActiveRun is not { } run)
         {
             return;
         }
 
-        if (state.InCoveredWildBattle && run.Rules.ItemsInBattle == BattleItemsRule.Never)
+        if (state.InWildBattleWithRules && run.Rules.ItemsInBattle == BattleItemsRule.Never)
         {
             if (loaded.Game.Functions.Call(context, "GetItemPocket", item).Value != loaded.PocketPokeBalls)
             {
@@ -253,7 +268,7 @@ public sealed partial class NuzlockeMod
             }
         }
 
-        if (monPtr != 0)
+        if (state.InCoveredBattle && monPtr != 0)
         {
             uint personality = Guest.Memory.Read32(monPtr + (uint)loaded.MonPersonalityOffset);
             uint otId = Guest.Memory.Read32(monPtr + (uint)loaded.MonOtIdOffset);
@@ -262,6 +277,47 @@ public sealed partial class NuzlockeMod
                 context.Registers.R0 = 1;
             }
         }
+    }
+
+    /// <summary>
+    /// Takes Pokémon that died out of the party. After a win whose rules go on, losing them all ends no run, and the game stops
+    /// at the nurse's machine when the party is empty. So one from the PC or a Day Care joins, or the last to faint stays.
+    /// </summary>
+    private bool TakeDeadOut(GuestContext context, GameState state)
+    {
+        var party = PartyMons().ToArray();
+        bool leavesNobody = state.Run is { State: RunState.Won } && party.Length > 0
+            && party.All(m => state.Record.IsDead(m.Personality, m.OtId));
+        DeadPokemon? spared = null;
+        if (leavesNobody && FirstInPc(state) is null && FirstInDayCare(state) is null)
+        {
+            spared = state.Record.SpareLastToFaint(state.Region, [.. party.Select(m => (m.Personality, m.OtId))]);
+            SaveRecord(state);
+        }
+
+        bool removedAny = RemoveDeadFromParty(context, state);
+        if (!leavesNobody)
+        {
+            return removedAny;
+        }
+
+        PartyNotice? notice;
+        if (spared is null)
+        {
+            notice = TakeOneAlong(context);
+        }
+        else
+        {
+            HealFirst(context);
+            notice = new PartyNotice(spared.Nickname, PartyNoticeKind.Stays);
+        }
+
+        if (notice is not null)
+        {
+            state.PendingNotices.Enqueue(notice);
+        }
+
+        return true;
     }
 
     private bool RemoveDeadFromParty(GuestContext context, GameState state)
@@ -282,18 +338,19 @@ public sealed partial class NuzlockeMod
                 game.Functions.Call(context, "TakeMailFromMon", game.Party.AddressOf(i));
             }
 
-            bool wentToPc = false;
+            var kind = PartyNoticeKind.Gone;
             if (mon.HeldItem != 0)
             {
+                kind = PartyNoticeKind.GoneItemToBag;
                 uint addedBag = game.Functions.Call(context, "AddBagItem", (uint)mon.HeldItem, 1u).Value;
                 if (addedBag == 0)
                 {
                     game.Functions.Call(context, "AddPCItem", (uint)mon.HeldItem, 1u);
-                    wentToPc = true;
+                    kind = PartyNoticeKind.GoneItemToPc;
                 }
             }
 
-            state.PendingLostNotices.Enqueue(new LostMonNotice(mon.Nickname, mon.HeldItem, wentToPc));
+            state.PendingNotices.Enqueue(new PartyNotice(mon.Nickname, kind, mon.HeldItem));
             game.Functions.Call(context, "ZeroMonData", game.Party.AddressOf(i));
             removedAny = true;
         }
