@@ -63,6 +63,8 @@
       "Sorry! You're on the NUZLOCKE\\nCHALLENGE, so you can't ride.",
       "The AIR BOAT CAPTAIN in {CITY}\\ncan fly you to another region."
     ],
+    "bonusFirst": "Become the CHAMPION of {REGION} before\\nyou go there.",
+    "bonusLater": "You can't go there from {REGION} yet.\\nGo from {WON}, where you're CHAMPION.",
     "regions": {
       "hoenn": "HOENN",
       "kanto": "KANTO"

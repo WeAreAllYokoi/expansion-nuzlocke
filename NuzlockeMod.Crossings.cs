@@ -120,7 +120,9 @@ public sealed partial class NuzlockeMod
             return;
         }
 
-        if (data.Get(LeftFromKey) is null && state.LeftFrom is { } left && RegionOf(e.Guest, left.Map)?.Name == state.Region)
+        // From a bonus region too, where the player still has the team of the region they set out from
+        if (data.Get(LeftFromKey) is null && state.LeftFrom is { } left
+            && (RegionOf(e.Guest, left.Map) is not { } from || from.Name == state.Region))
         {
             data.Set(LeftFromKey, new Departure(left.Map, left.X, left.Y, flew ? FreshStartWays.Fly : FreshStartWays.Walking).ToBytes());
         }

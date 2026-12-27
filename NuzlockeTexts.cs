@@ -66,6 +66,8 @@ internal sealed record TravelTexts(
     string OtherwiseFirst,
     IReadOnlyList<string> RideFirst,
     IReadOnlyList<string> RideLater,
+    string BonusFirst,
+    string BonusLater,
     IReadOnlyDictionary<string, string> Regions,
     IReadOnlyDictionary<string, string> CaptainTowns);
 

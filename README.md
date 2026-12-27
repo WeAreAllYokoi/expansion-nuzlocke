@@ -3,7 +3,7 @@
 Nuzlocke challenge rules for Pokémon Emerald Expansion game servers on ADMG-101. When a player starts a new game,
 Professor Birch asks whether they want to take the challenge (unless `Offer Nuzlocke mode` is `No`). If they accept,
 the mod tracks their run in the server's character record and enforces the rules until they become Champion or white
-out. Each region they travel to is a run of its own.
+out. Hoenn and Kanto are each a run of their own.
 
 ## What it shows
 
@@ -70,6 +70,12 @@ are won.
 - **Once both regions are won,** everything still set aside goes to the player's PC and bag. What doesn't fit waits, and
   is tried again at each new map and load.
 
+A region another mod adds, such as [Wild Alola](https://github.com/WeAreAllYokoi/wild-alola), has no challenge of its own. A
+player can visit it from any region they've won, with the team they have there, and what they catch joins that team. From a
+region they haven't won they're turned away. The mod knows such a region by the `Region` that its
+[map names](https://github.com/WeAreAllYokoi/eesdk/blob/main/wiki/Maps.md) are given: one that isn't Hoenn's or Kanto's. Maps
+without one count as Hoenn's.
+
 Losing the first run before winning a region closes the character. A later loss closes it only if there's no way to go
 on: the region can't start over, and the player has no Pokémon left anywhere, the PC and the Day Cares included. Eggs
 don't count.
@@ -79,7 +85,8 @@ apply from the moment they arrive. Losing then takes only the Pokémon that died
 48, begins the region again with the rest, except a Pokémon left in Route 5's Day Care when that region is Kanto, or the
 plot items Hoenn's story gives again. `FLY BACK` is offered while there's a Pokémon to go on with, in the party, the PC
 or a Day Care. With `Fresh starts on` set to `none`, the first run covers every region, except for players who already
-have runs in two, and every region is open.
+have runs in two. For everyone else, Hoenn and Kanto are both open, and a region another mod adds opens after the first
+win.
 
 ## What a Champion receives
 
@@ -158,7 +165,7 @@ dotnet build -c Release
 ```
 
 To package the mod, put `mod.json`, `bin\Release\net10.0\nuzlocke.dll`, and `texts.json` at the root of a zip (for
-example `nuzlocke-1.3.1.zip`).
+example `nuzlocke-1.4.0.zip`).
 
 Put the zip in the `mods` folder of the game server's folder, and start the server again. That folder is there if the
 server was set up with `--new-server`. For a server started with `--listen` and no folder of its own, put the zip in the
@@ -187,7 +194,7 @@ character's run belongs to the cluster.
 | `NuzlockeMod.Scripts.cs` | Professor Birch's question, and the messages after a battle |
 | `NuzlockeMod.Crossings.cs` | The ways into another region: the Captain's question, and the one on arrival |
 | `NuzlockeMod.Regions.cs` | Each region's run and belongings: what stays, what comes back, and fresh starts |
-| `NuzlockeMod.OneRegion.cs` | One region at a time: refusing trips to another, and telling Linked Regions who has a run for each region and hasn't won them all |
+| `NuzlockeMod.OneRegion.cs` | One region at a time: refusing trips to another or to a bonus region, and telling Linked Regions who has a run for each region and hasn't won them all |
 | `NuzlockeMod.LaterRuns.cs` | Losing a run in another region: starting over, or flying back |
 | `NuzlockeMod.Rewards.cs` | The Champion's lines, badge, Trainer Card look and CHAMPIONS BALL |
 | `CardLooks.cs` | The Trainer Card's colours and designs |

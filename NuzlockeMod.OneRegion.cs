@@ -27,8 +27,13 @@ public sealed partial class NuzlockeMod
     private string? RefuseTravel(GuestContext context, TravelAttempt attempt)
     {
         var state = SyncedState();
+        if (RegionOf(context, attempt.To) is not { } to)
+        {
+            return RefuseBonusRegion(state, attempt);
+        }
+
         var stage = StageNow(state);
-        if (stage == ChallengeStage.None || RegionOf(context, attempt.To) is not { } to || to.Name == state.Region)
+        if (stage == ChallengeStage.None || to.Name == state.Region)
         {
             return null;
         }
@@ -48,6 +53,23 @@ public sealed partial class NuzlockeMod
         return refusal?
             .Replace("{REGION}", texts.Regions[state.Region], StringComparison.Ordinal)
             .Replace("{CITY}", texts.CaptainTowns[state.Region], StringComparison.Ordinal);
+    }
+
+    // Maps of the same region are always open, so whoever is there already isn't shut in
+    private string? RefuseBonusRegion(GameState state, TravelAttempt attempt)
+    {
+        bool hasRunPerRegion = HasRunPerRegion(state);
+        if (attempt.FromRegion == attempt.ToRegion
+            || NuzlockeRules.CanVisitBonusRegion(state.Record, state.Region, hasRunPerRegion))
+        {
+            return null;
+        }
+
+        var texts = Loaded.Texts.Travel;
+        string here = texts.Regions[state.Region];
+        return hasRunPerRegion && state.Record.RegionsWon.FirstOrDefault() is { } won
+            ? texts.BonusLater.Replace("{REGION}", here, StringComparison.Ordinal).Replace("{WON}", texts.Regions[won], StringComparison.Ordinal)
+            : texts.BonusFirst.Replace("{REGION}", here, StringComparison.Ordinal);
     }
 
     // Counts a Captain only when he takes everyone, or every Champion. The mod can't tell whether another condition of his is met

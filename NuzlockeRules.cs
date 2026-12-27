@@ -140,6 +140,17 @@ public static class NuzlockeRules
         : ChallengeStage.FirstRegion;
 
     /// <summary>
+    /// Whether a character can visit a region with no challenge of its own, such as one another mod adds. On the challenge, they need to
+    /// have won the region they're in, or any region when one run covers them all. A team still in a run would gain from what it meets
+    /// there.
+    /// </summary>
+    public static bool CanVisitBonusRegion(RunRecord record, string region, bool hasRunPerRegion)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        return !record.IsNuzlocke || (hasRunPerRegion ? record.HasWon(region) : record.RegionsWon.Count > 0);
+    }
+
+    /// <summary>
     /// What happens to what the player has when they reach a region from another. A region they set things aside in gives them
     /// back, until both regions are won.
     /// </summary>

@@ -323,4 +323,18 @@ public sealed class NuzlockeTests
     [InlineData(1, 1, false, ChallengeStage.None)]
     public void AnotherRegionOpensAfterTheFirstWinAndEveryWayAfterTheLast(int won, int regions, bool othersOpenAtOnce, ChallengeStage expected) =>
         Assert.Equal(expected, NuzlockeRules.Stage(won, regions, othersOpenAtOnce));
+
+    [Theory]
+    [InlineData(true, true, null, false)]
+    [InlineData(true, true, WonRegion.Kanto, true)]
+    [InlineData(true, true, WonRegion.Hoenn, false)] // they play Kanto's run, and that team hasn't won
+    [InlineData(true, false, null, false)]
+    [InlineData(true, false, WonRegion.Hoenn, true)] // one run covers every region
+    [InlineData(false, true, null, true)] // not on the challenge
+    public void OnlyATeamThatWonItsRegionVisitsABonusRegion(bool isNuzlocke, bool hasRunPerRegion, string? won, bool canVisit)
+    {
+        var record = isNuzlocke ? RunRecord.Start(WonRegion.Kanto, new NuzlockeOptions()) : new RunRecord();
+        record.RegionsWon = won is null ? [] : [won];
+        Assert.Equal(canVisit, NuzlockeRules.CanVisitBonusRegion(record, WonRegion.Kanto, hasRunPerRegion));
+    }
 }
