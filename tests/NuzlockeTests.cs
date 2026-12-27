@@ -247,6 +247,15 @@ public sealed class NuzlockeTests
         Assert.False(NuzlockeRules.IsWiped([(true, false, 0), (true, false, 1)]));
     }
 
+    [Theory]
+    [InlineData(true, false, false, true)] // the last one just fainted: the run ends at once, so leaving before the blackout doesn't save it
+    [InlineData(true, true, false, false)] // the partner fights on
+    [InlineData(true, true, true, true)] // and lost too
+    [InlineData(false, true, true, false)] // lost with Pokémon standing, which the rules let live
+    [InlineData(false, false, false, false)]
+    public void ABattleBesideAPartnerEndsTheRunOnlyWhenItIsLost(bool isPartyWiped, bool hasPartner, bool isBattleLost, bool ends) =>
+        Assert.Equal(ends, NuzlockeRules.EndsRun(isPartyWiped, hasPartner, isBattleLost));
+
     [Fact]
     public void HasNonEggPokemonDetectsEmptyOrEggOnlyParty()
     {

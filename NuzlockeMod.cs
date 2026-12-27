@@ -36,6 +36,7 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
     private const uint DefaultBattleTypeSecretBase = 1u << 27;
     private const uint DefaultBattleTypePokedude = 1u << 29;
     private const uint DefaultBattleOutcomeCaught = 7;
+    private const uint DefaultBattleTypeInGamePartner = 1u << 22;
 
     // include/config/battle.h
     private const uint DefaultNoBagRestriction = 0;
@@ -65,6 +66,7 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
         CrossingOptions crossings,
         IReadOnlyDictionary<string, RegionFacts> regions,
         uint uncoveredBattleMask,
+        uint partnerBattle,
         uint maxLevel,
         uint noBagRestriction,
         uint noBagAgainstTrainer,
@@ -92,6 +94,7 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
         /// <summary>What the mod knows of each region, by <see cref="WonRegion"/>.</summary>
         public IReadOnlyDictionary<string, RegionFacts> Regions { get; } = regions;
         public uint UncoveredBattleMask { get; } = uncoveredBattleMask;
+        public uint PartnerBattle { get; } = partnerBattle;
         public uint MaxLevel { get; } = maxLevel;
         public uint NoBagRestriction { get; } = noBagRestriction;
         public uint NoBagAgainstTrainer { get; } = noBagAgainstTrainer;
@@ -122,6 +125,9 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
         public bool PendingNewGameSave;
         public bool InCoveredBattle;
         public bool InCoveredWildBattle;
+
+        /// <summary>The computer fights beside the player, who may have only part of the party in the battle.</summary>
+        public bool HasPartner;
         public int PendingWildSpeciesOrLine;
         public readonly Queue<LostMonNotice> PendingLostNotices = new();
         public bool PostBattleScriptQueued;
@@ -132,7 +138,7 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
         public (MapId Map, int X, int Y)? LeftFrom;
         public bool Flew;
         public bool CrossingQueued;
-        public bool LaterGameOverQueued;
+        public bool GameOverQueued;
 
         /// <summary>Who could still fight as the battle started, by personality and original trainer.</summary>
         public HashSet<(uint Personality, uint OtId)> HealthyAtStart = [];
@@ -199,6 +205,7 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
         DefineChampionScript(game, AddChampionsBall(mod, game, texts.ChampionsBall));
 
         game.Functions.Wrap("CannotUseItemsInBattle", OnCannotUseItemsInBattle);
+        game.Functions.Hook("HandleEndTurn_BattleLost", OnBattleLost);
         game.Events.NewGame += OnNewGame;
         game.Events.Saving += OnSaving;
         game.Events.SaveLoaded += OnSaveLoaded;
@@ -213,6 +220,7 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
     {
         game.Config.ConfigureNamed("B_EXP_CAP_TYPE", "EXP_CAP_HARD");
         game.Config.ConfigureNamed("B_LEVEL_CAP_TYPE", "LEVEL_CAP_VARIABLE");
+        game.Config.ConfigureNamed("B_RARE_CANDY_CAP", "TRUE"); // for Exp. Candies too
         game.Config.Configure("B_LEVEL_CAP_VARIABLE", 1u);
         game.Config.Configure("B_VAR_NO_BAG_USE", 1u);
         return (game.Config.SlotOf("B_LEVEL_CAP_VARIABLE"), game.Config.SlotOf("B_VAR_NO_BAG_USE"));
@@ -277,6 +285,7 @@ public sealed partial class NuzlockeMod : IMod, IServerCharactersUser, IServerAc
             crossings,
             RegionFacts.Read(game),
             uncoveredBattleMask,
+            ConstantOr(game, "BATTLE_TYPE_INGAME_PARTNER", DefaultBattleTypeInGamePartner),
             maxLevel,
             noBagRestriction,
             noBagAgainstTrainer,

@@ -32,6 +32,7 @@ public sealed partial class NuzlockeMod
         }
 
         state.InCoveredBattle = true;
+        state.HasPartner = (battle.TypeFlags & loaded.PartnerBattle) != 0;
         state.HealthyAtStart = [.. PartyMons().Where(m => m.Hp > 0).Select(m => (m.Personality, m.OtId))];
         _characters?.KeepLoaded(TimeSpan.FromMinutes(30));
         ApplyRules(e.Guest, state);
@@ -90,7 +91,7 @@ public sealed partial class NuzlockeMod
         var mon = loaded.Game.Party.Read(e.Slot);
         string area = CurrentAreaName(e.Battle);
         RecordDeath(state, run, mon, area);
-        if (run.State == RunState.Active && IsPartyWiped())
+        if (run.State == RunState.Active && NuzlockeRules.EndsRun(IsPartyWiped(), state.HasPartner, isBattleLost: false))
         {
             // One move can take two at once: the first to be reported ends the run, so the other is recorded here
             foreach (var other in PartyMons().Where(m => m.Hp == 0 && state.HealthyAtStart.Contains((m.Personality, m.OtId))).ToArray())
@@ -98,18 +99,35 @@ public sealed partial class NuzlockeMod
                 RecordDeath(state, run, other, area);
             }
 
-            run.State = RunState.Lost;
-            SaveRecord(state);
-            loaded.Mod.Log.Info($"{PlayerName()}'s Nuzlocke challenge in {state.Region} ended on {area}.");
-            if (state.Record.IsLaterRun(state.Region))
-            {
-                loaded.Game.GameOver.Request(e.Guest, BuildLaterGameOverSpec(e.Guest, state, loaded.Crossings.WhenLost));
-                return;
-            }
-
-            CloseCharacter($"Whole party fainted on {area}");
-            loaded.Game.GameOver.Request(e.Guest, BuildGameOverSpec());
+            EndRun(e.Guest, state, run, area);
         }
+    }
+
+    // The game runs this as a battle is lost or drawn, before it says so: a reset during that text doesn't save the run
+    private void OnBattleLost(GuestContext context)
+    {
+        var state = Current;
+        if (state is { InCoveredBattle: true, HasPartner: true, Run: { State: RunState.Active, Dead: [.., var last] } run }
+            && NuzlockeRules.EndsRun(IsPartyWiped(), hasPartner: true, isBattleLost: true))
+        {
+            EndRun(context, state, run, last.Area);
+        }
+    }
+
+    private void EndRun(GuestContext context, GameState state, RegionRun run, string area)
+    {
+        var loaded = Loaded;
+        run.State = RunState.Lost;
+        SaveRecord(state);
+        loaded.Mod.Log.Info($"{PlayerName()}'s Nuzlocke challenge in {state.Region} ended on {area}.");
+        if (state.Record.IsLaterRun(state.Region))
+        {
+            loaded.Game.GameOver.Request(context, BuildLaterGameOverSpec(context, state, loaded.Crossings.WhenLost));
+            return;
+        }
+
+        CloseCharacter($"Whole party fainted on {area}");
+        loaded.Game.GameOver.Request(context, BuildGameOverSpec());
     }
 
     private void RecordDeath(GameState state, RegionRun run, PartyMon mon, string area)
@@ -143,6 +161,14 @@ public sealed partial class NuzlockeMod
         state.PendingWildSpeciesOrLine = 0;
         _characters?.StopKeepingLoaded();
 
+        // The blackout shows the screen asked for as the run ended, but a lost battle can be without one: a trainer battle with
+        // B_FLAG_NO_WHITEOUT, which another mod or a hack can turn on, and a script's battle beside a partner unless the script asks for one
+        if (state.Run is { State: RunState.Lost })
+        {
+            QueueGameOver(state);
+            return;
+        }
+
         if (state.ActiveRun is not { } run)
         {
             return;
@@ -153,6 +179,13 @@ public sealed partial class NuzlockeMod
             && run.CaughtLines.Add(wildSpeciesOrLine))
         {
             SaveRecord(state);
+        }
+
+        // The game gives back the rest of the party by slot after a battle beside a partner, so a slot can't be emptied before that
+        if (state.HasPartner)
+        {
+            loaded.Game.RunAtFieldBoundary(context => GoOnWithRun(context, Current));
+            return;
         }
 
         if (RemoveDeadFromParty(e.Guest, state))

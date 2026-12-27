@@ -13,23 +13,6 @@ public sealed partial class NuzlockeMod
     private const int MaxPartySize = 6;
     private const string TakeFromRoute117 = "TakePokemonFromDaycare";
 
-    private void QueueLaterGameOver(GameState state)
-    {
-        state.LaterGameOverQueued = true;
-        Loaded.Game.RunAtFieldBoundary(ShowQueuedGameOver);
-    }
-
-    private void ShowQueuedGameOver(GuestContext context)
-    {
-        // A load queues this twice, for the save and for CONTINUE, and a trip may be on its way from the first
-        var state = Current;
-        if (state.LaterGameOverQueued)
-        {
-            state.LaterGameOverQueued = false;
-            ShowLaterGameOver(context, Loaded.Crossings.WhenLost);
-        }
-    }
-
     private void ShowLaterGameOver(GuestContext context, LaterLossRule rule)
     {
         var state = SyncedState();
@@ -48,10 +31,20 @@ public sealed partial class NuzlockeMod
         string title = loaded.Texts.GameOver.Title;
         var home = HomeOf(context, state);
         bool leftThingsThere = HasSet(context, home);
-        var ways = NuzlockeRules.WaysOn(rule, loaded.Regions[state.Region].CanStartOver, leftThingsThere || HasSurvivor(state));
+        var ways = NuzlockeRules.WaysOn(rule, loaded.Regions[state.Region].CanStartOver, leftThingsThere || HasSurvivor(context, state));
 
-        void StartOver(GuestContext c) => StartOverHere(c, home);
-        void Back(GuestContext c) => FlyBack(c, home);
+        void StartOver(GuestContext c)
+        {
+            state.GameOverQueued = false;
+            StartOverHere(c, home);
+        }
+
+        void Back(GuestContext c)
+        {
+            state.GameOverQueued = false;
+            FlyBack(c, home);
+        }
+
         if (rule != LaterLossRule.Ask && ways is LaterLossWays.StartOver or LaterLossWays.FlyBack)
         {
             return new GameOverSpec(texts.GameOverPages, title, ways == LaterLossWays.StartOver ? StartOver : Back);
@@ -109,10 +102,24 @@ public sealed partial class NuzlockeMod
 
     // A player who kept everything can only go on elsewhere with a Pokémon that fainted outside a run, or one from the PC or a
     // Day Care
-    private bool HasSurvivor(GameState state) =>
+    private bool HasSurvivor(GuestContext context, GameState state) =>
         PartyMons().Any(mon => !state.Record.IsDead(mon.Personality, mon.OtId))
+        || IsAnyoneLeftOut(context)
         || FirstInPc(state) is not null
         || FirstInDayCare(state) is not null;
+
+    // In a battle beside a partner the party holds only the Pokémon picked for it, and the game keeps the whole party as it was
+    // before. The order they were picked in names them by their slot there, from 1. It is all 0 when a script starts the battle with
+    // the party as it is, but beside a follower, in a battle that isn't limited to half teams, it can still be that of an earlier
+    // Frontier challenge.
+    private bool IsAnyoneLeftOut(GuestContext context)
+    {
+        var game = Loaded.Game;
+        uint order = game.Symbols.Address("gSelectedOrderFromParty");
+        var picked = Enumerable.Range(0, MaxPartySize).Select(i => (int)Guest.Memory.Read8(order + (uint)i)).Where(slot => slot != 0).ToHashSet();
+        return Current.HasPartner && picked.Count > 0 && Enumerable.Range(1, MaxPartySize).Any(slot => !picked.Contains(slot)
+            && (game.Functions.Call(context, "IsMonValidAndAliveForBattle", game.Functions.Call(context, "GetSavedPlayerPartyMon", (uint)slot - 1).Value).Value & 0xFF) != 0);
+    }
 
     private (int Box, int Position)? FirstInPc(GameState state)
     {

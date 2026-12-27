@@ -112,13 +112,13 @@ public sealed partial class NuzlockeMod
         state.PostBattleScriptQueued = false;
         if (isLater)
         {
-            QueueLaterGameOver(state);
+            QueueGameOver(state);
             return true;
         }
 
         loaded.Mod.Log.Info($"{PlayerName()}'s Nuzlocke run was already lost; closing character.");
         CloseCharacter("Run was already lost");
-        loaded.Game.RunAtFieldBoundary(c => loaded.Game.GameOver.ShowNow(c, BuildGameOverSpec()));
+        QueueGameOver(state);
         return true;
     }
 
@@ -149,12 +149,12 @@ public sealed partial class NuzlockeMod
             loaded.Mod.Log.Info($"{PlayerName()}'s Nuzlocke run in {state.Region} ended: every Pokémon in the party had died.");
             if (state.Record.IsLaterRun(state.Region))
             {
-                QueueLaterGameOver(state);
+                QueueGameOver(state);
                 return;
             }
 
             CloseCharacter("Every Pokémon in the party had died");
-            loaded.Game.RunAtFieldBoundary(c => loaded.Game.GameOver.ShowNow(c, BuildGameOverSpec()));
+            QueueGameOver(state);
         }
         else if (state.PendingLostNotices.Count > 0 && !state.PostBattleScriptQueued)
         {
@@ -265,6 +265,33 @@ public sealed partial class NuzlockeMod
     {
         var game = Loaded.Game;
         return game.SaveBlocks.SaveBlock2 != 0 ? game.State.PlayerName : "PLAYER";
+    }
+
+    private void QueueGameOver(GameState state)
+    {
+        state.GameOverQueued = true;
+        Loaded.Game.RunAtFieldBoundary(ShowQueuedGameOver);
+    }
+
+    private void ShowQueuedGameOver(GuestContext context)
+    {
+        // A load queues this twice, for the save and for CONTINUE, and a trip may be on its way from the first. A lost battle
+        // queues it too, and then a blackout may have shown the screen already.
+        var state = Current;
+        if (!state.GameOverQueued)
+        {
+            return;
+        }
+
+        state.GameOverQueued = false;
+        if (state.Record.IsLaterRun(state.Region))
+        {
+            ShowLaterGameOver(context, Loaded.Crossings.WhenLost);
+        }
+        else if (state.Run is { State: RunState.Lost })
+        {
+            Loaded.Game.GameOver.ShowNow(context, BuildGameOverSpec());
+        }
     }
 
     private GameOverSpec BuildGameOverSpec()

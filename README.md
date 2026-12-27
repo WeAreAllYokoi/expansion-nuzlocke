@@ -40,7 +40,8 @@ It runs on our numbered builds of Emerald Expansion, build 48 now, and not on a 
   in that area block throwing Poké Balls (Safari Zone balls are not refused).
 - **Whiteout ends the run.** If every non-egg Pokémon in the party has 0 HP, the run is marked lost, the character is
   closed on the server, and the game over screen is shown. A run in another region ends differently, as
-  [below](#runs-in-another-region).
+  [below](#runs-in-another-region). In a battle beside a partner, the player may have picked only some of their Pokémon.
+  If those faint and the partner wins, the run goes on with the rest. If the partner loses too, the run ends.
 - **Trades and Champion.** A player in a run can't trade until they become Champion, unless the server owner allows it.
   Becoming Champion completes the run, opens trading, and either ends or keeps the rules depending on the server's
   settings.
@@ -142,6 +143,7 @@ A few details on how the other options behave:
   Pokémon records the first one's line.
 - **Level caps:** Pokémon can't level past the cap for the badges held in the region, from none to eight. Hoenn's caps
   are 15, 19, 24, 29, 31, 33, 42, 46 and 58, and Kanto's are 14, 21, 24, 29, 43, 43, 47, 50 and 63.
+  Rare Candies and Exp. Candies stop there too. A Rare Candy still evolves a Pokémon at the cap that is ready to evolve.
 - **Items in battle and battle style:** `not in trainer battles` blocks bag items in trainer battles; `never` blocks
   them in all covered battles except Poké Balls in wild battles, where a non-ball item shows the game's own "It won't
   have any effect." `Battle style SET` locks the battle style to `SET`, so players can't switch Pokémon for free when
@@ -156,7 +158,7 @@ dotnet build -c Release
 ```
 
 To package the mod, put `mod.json`, `bin\Release\net10.0\nuzlocke.dll`, and `texts.json` at the root of a zip (for
-example `nuzlocke-1.3.0.zip`).
+example `nuzlocke-1.3.1.zip`).
 
 Put the zip in the `mods` folder of the game server's folder, and start the server again. That folder is there if the
 server was set up with `--new-server`. For a server started with `--listen` and no folder of its own, put the zip in the
