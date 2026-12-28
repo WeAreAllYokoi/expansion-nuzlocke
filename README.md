@@ -24,8 +24,10 @@ This is a working example for romhackers: a challenge whose rules and records a 
 - **Test the rules without the game.** `NuzlockeRules.cs` and `RunRecord.cs` don't touch the running
   game, so `tests/NuzlockeTests.cs` can check them alone.
 
-It runs on our numbered builds of Emerald Expansion, build 48 now, and not on a hack you build yourself, which
-[needs its own SDK](https://github.com/WeAreAllYokoi/pokeemerald-expansion#an-sdk-for-your-own-hack).
+It's made for our numbered builds of Emerald Expansion, from build 48 on. It also loads on a hack built from Emerald
+Expansion if the hack's ROM [describes its own
+build](https://github.com/ADMG-101/romhacking-guide/blob/main/src/hacks/get-your-hack-ready.md#3-describe-the-build)
+and the hack still has what the mod uses.
 
 ### Not there yet
 
